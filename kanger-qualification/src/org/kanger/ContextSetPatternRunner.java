@@ -874,7 +874,7 @@ public final class ContextSetPatternRunner {
         Mind mind = new Mind(user);
         user.setCurrentMind(mind);
         if (!mind.compile("!@x @y @z source(x,y,z)->p([x,x]), q([y,y,y,y]), r([x,x,x]),"
-                + " s([y,y,y,y,Marker,Marker]), t([x]), u([y,Marker]), v([y,Other]), w([x,Marker,Marker]), j([x,x,x,z]), k([z]), l([x,y,Fresh]);"))
+                + " s([y,y,y,y,Marker,Marker]), t([x]), u([y,Marker]), v([y,Other]), w([x,Marker,Marker]), j([x,x,x,z]), k([z]), l([x,y,Fresh]), m([x,x,z]), n([y,y,y,y,z]), o([y,y,y,y,Marker,Marker,z]);"))
             throw new AssertionError("Conjunction fixture");
         Map<String, ContextSetPattern> patterns = capturePatterns(mind);
         ContextSetPattern p = patterns.get("p"), q = patterns.get("q"), r = patterns.get("r");
@@ -936,6 +936,18 @@ public final class ContextSetPatternRunner {
                 || !p.instantiate(wide.assignment, () -> {}).semanticallyEquals(q.instantiate(wide.assignment, () -> {}))
                 || !r.instantiate(wide.assignment, () -> {}).semanticallyEquals(s.instantiate(wide.assignment, () -> {})))
             throw new AssertionError("Independent pair must unblock a wider row without assigning it prematurely");
+
+        List<ContextSetPattern> hiddenLeft = java.util.Arrays.asList(zPattern, patterns.get("m"), withFixed);
+        List<ContextSetPattern> hiddenRight = java.util.Arrays.asList(combined, patterns.get("n"), patterns.get("o"));
+        ContextSetPattern.PropagatedBindings hidden = ContextSetPattern.propagateFixedPatterns(
+                hiddenLeft, hiddenRight, java.util.Collections.emptyMap(), () -> {});
+        if (hidden.status != ContextSetPattern.PropagatedBindings.Status.SOLVED || hidden.assignment.size() != 3)
+            throw new AssertionError("A cancelled third position must not hide the independent pair");
+        for (int i = 0; i < hiddenLeft.size(); i++) {
+            if (!hiddenLeft.get(i).instantiate(hidden.assignment, () -> {})
+                    .semanticallyEquals(hiddenRight.get(i).instantiate(hidden.assignment, () -> {})))
+                throw new AssertionError("Reduced pair must replay the complete original wider system");
+        }
     }
 
     private static void checkOneUnknownInWidePattern() throws Exception {

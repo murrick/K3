@@ -702,14 +702,16 @@ final class ContextSetPattern {
         java.util.Set<Integer> allPositions = positionsIn(left, right, work);
         allPositions.removeIf(assignment::containsKey);
         Map<java.util.Set<Integer>, List<Integer>> groups = new java.util.LinkedHashMap<>();
+        List<Map<Integer, Integer>> coefficientsByRow = new ArrayList<>();
         if (allPositions.size() >= 2) {
             for (int i = 0; i < left.size(); i++) {
                 work.run();
-                java.util.Set<Integer> positions = new java.util.HashSet<>();
-                left.get(i).collectVariables(positions, work);
-                right.get(i).collectVariables(positions, work);
-                positions.removeIf(assignment::containsKey);
-                if (allPositions.size() == 2) positions = allPositions;
+                Map<Integer, Integer> coefficients = new HashMap<>();
+                left.get(i).countUnknownOccurrences(assignment, coefficients, 1, work);
+                right.get(i).countUnknownOccurrences(assignment, coefficients, -1, work);
+                coefficients.values().removeIf(count -> count == 0);
+                coefficientsByRow.add(coefficients);
+                java.util.Set<Integer> positions = allPositions.size() == 2 ? allPositions : coefficients.keySet();
                 if (positions.size() == 2) groups.computeIfAbsent(positions, key -> new ArrayList<>()).add(i);
             }
         }
@@ -719,8 +721,9 @@ final class ContextSetPattern {
             List<ContextSetPattern> reducedLeft = new ArrayList<>(), reducedRight = new ArrayList<>();
             for (int i : group.getValue()) {
                 work.run();
-                reducedLeft.add(left.get(i).withFixedMembers(assignment, work));
-                reducedRight.add(right.get(i).withFixedMembers(assignment, work));
+                Map<Integer, Integer> coefficients = coefficientsByRow.get(i);
+                reducedLeft.add(left.get(i).reduceForPair(assignment, coefficients, 1, work));
+                reducedRight.add(right.get(i).reduceForPair(assignment, coefficients, -1, work));
             }
             int[] rows = selectBasis(reducedLeft, reducedRight, group.getKey(), work);
             if (rows[0] == rows[1]) {
@@ -740,14 +743,29 @@ final class ContextSetPattern {
         return new PropagatedBindings(PropagatedBindings.Status.INCOMPLETE, Collections.emptyMap());
     }
 
-    private ContextSetPattern withFixedMembers(Map<Integer, SemanticTermSnapshot> assignment, Runnable work) {
-        List<Member> reduced = new ArrayList<>();
+    private void countUnknownOccurrences(Map<Integer, SemanticTermSnapshot> assignment,
+            Map<Integer, Integer> coefficients, int sign, Runnable work) {
         for (Member member : members) {
             work.run();
-            if (member.variable >= 0 && assignment.containsKey(member.variable)) {
-                reduced.add(new Member(-1, requireBinding(member.variable, assignment)));
-            } else {
+            if (member.variable >= 0 && !assignment.containsKey(member.variable)) {
+                coefficients.merge(member.variable, sign, Integer::sum);
+            }
+        }
+    }
+
+    private ContextSetPattern reduceForPair(Map<Integer, SemanticTermSnapshot> assignment,
+            Map<Integer, Integer> coefficients, int side, Runnable work) {
+        List<Member> reduced = new ArrayList<>();
+        Map<Integer, Integer> kept = new HashMap<>();
+        for (Member member : members) {
+            work.run();
+            if (member.variable < 0) {
                 reduced.add(member);
+            } else if (assignment.containsKey(member.variable)) {
+                reduced.add(new Member(-1, requireBinding(member.variable, assignment)));
+            } else if (kept.getOrDefault(member.variable, 0) < side * coefficients.getOrDefault(member.variable, 0)) {
+                reduced.add(member);
+                kept.merge(member.variable, 1, Integer::sum);
             }
         }
         return new ContextSetPattern(reduced);
