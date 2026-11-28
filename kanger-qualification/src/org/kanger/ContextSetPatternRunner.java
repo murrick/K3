@@ -44,6 +44,7 @@ public final class ContextSetPatternRunner {
             checkMultipleCancelledUnknowns();
             checkPropagationDivisibility();
             checkForcedEmptyPropagation();
+            checkNativeScalarAndSingletonBoundary();
             checkNativeConditionalCollision();
             checkConditionalCollisionCaptureBoundary();
             checkSourcedSetApplications();
@@ -1166,6 +1167,23 @@ public final class ContextSetPatternRunner {
         if (!result.assignment.values().stream().anyMatch(
                 SemanticTermSnapshot.capture(mind.getTerms().add(new Object[]{"Fresh"}))::semanticallyEquals))
             throw new AssertionError("Propagation did not retain the nonempty downstream assignment");
+    }
+
+    private static void checkNativeScalarAndSingletonBoundary() throws Exception {
+        for (String input : java.util.Arrays.asList("Marker", "[Marker]")) {
+            User user = new User();
+            Mind mind = new Mind(user);
+            user.setCurrentMind(mind);
+            if (!mind.compile("!@x source(x)->flat([x]), exact(x);")
+                    || !mind.compile("!source(" + input + ");"))
+                throw new AssertionError("Native scalar and singleton fixture");
+            if (!Boolean.TRUE.equals(mind.query("?flat([Marker]);", null, false))
+                    || !Boolean.TRUE.equals(mind.query("?exact(" + input + ");", null, false)))
+                throw new AssertionError("Both inputs must derive the same constructor result and their own exact result");
+            String other = input.equals("Marker") ? "[Marker]" : "Marker";
+            if (Boolean.TRUE.equals(mind.query("?exact(" + other + ");", null, false)))
+                throw new AssertionError("The ordinary literal must distinguish a scalar from a singleton set");
+        }
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {
