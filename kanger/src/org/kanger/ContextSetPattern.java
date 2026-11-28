@@ -703,6 +703,7 @@ final class ContextSetPattern {
         allPositions.removeIf(assignment::containsKey);
         Map<java.util.Set<Integer>, List<Integer>> groups = new java.util.LinkedHashMap<>();
         List<Map<Integer, Integer>> coefficientsByRow = new ArrayList<>();
+        List<SharedRemainderEquality> offsets = new ArrayList<>();
         if (allPositions.size() >= 2) {
             for (int i = 0; i < left.size(); i++) {
                 work.run();
@@ -711,10 +712,20 @@ final class ContextSetPattern {
                 right.get(i).countUnknownOccurrences(assignment, coefficients, -1, work);
                 coefficients.values().removeIf(count -> count == 0);
                 coefficientsByRow.add(coefficients);
+                if (coefficients.size() == 2) {
+                    java.util.Iterator<Integer> values = coefficients.values().iterator();
+                    if (values.next() + values.next() == 0) {
+                        ContextSetPattern lhs = left.get(i).reduceForPair(assignment, coefficients, 1, work);
+                        ContextSetPattern rhs = right.get(i).reduceForPair(assignment, coefficients, -1, work);
+                        offsets.add(lhs.solveSharedRemainderEquality(rhs, work));
+                    }
+                }
                 java.util.Set<Integer> positions = allPositions.size() == 2 ? allPositions : coefficients.keySet();
                 if (positions.size() == 2) groups.computeIfAbsent(positions, key -> new ArrayList<>()).add(i);
             }
         }
+        if (!SharedRemainderEquality.multiplicitiesConsistent(offsets, work))
+            return new PropagatedBindings(PropagatedBindings.Status.CONFLICT, Collections.emptyMap());
         for (Map.Entry<java.util.Set<Integer>, List<Integer>> group : groups.entrySet()) {
             work.run();
             if (group.getValue().size() < 2) continue;

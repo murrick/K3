@@ -430,6 +430,18 @@ public final class ContextSetPatternRunner {
                         java.util.Arrays.asList(xy, yz, balanced), () -> {}))
             throw new AssertionError("Member counts must detect the equal-width contradiction");
 
+        List<ContextSetPattern> cycleLeft = java.util.Arrays.asList(x, y, patterns.get("t"));
+        List<ContextSetPattern> cycleRight = java.util.Arrays.asList(y, z, shifted);
+        for (ContextSetPattern.PropagatedBindings cycle : java.util.Arrays.asList(
+                ContextSetPattern.propagateFixedPatterns(cycleLeft, cycleRight, java.util.Collections.emptyMap(), () -> {}),
+                ContextSetPattern.propagateFixedPatterns(cycleRight, cycleLeft, java.util.Collections.emptyMap(), () -> {}))) {
+            if (cycle.status != ContextSetPattern.PropagatedBindings.Status.CONFLICT || !cycle.assignment.isEmpty())
+                throw new AssertionError("Propagation must catch the equal-width contradiction across three distinct pairs");
+        }
+        if (ContextSetPattern.propagateFixedPatterns(java.util.Arrays.asList(x, y, z), java.util.Arrays.asList(y, z, x),
+                java.util.Collections.emptyMap(), () -> {}).status != ContextSetPattern.PropagatedBindings.Status.INCOMPLETE)
+            throw new AssertionError("A consistent offset cycle must not choose arbitrary values");
+
         java.util.Set<Integer> positions = new java.util.HashSet<>();
         x.collectVariables(positions, () -> {});
         int xPosition = positions.iterator().next();
