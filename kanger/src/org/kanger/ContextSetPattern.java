@@ -647,9 +647,8 @@ final class ContextSetPattern {
             work.run();
             assignment.put(entry.getKey(), entry.getValue());
         }
-        boolean progress;
         do {
-            progress = false;
+            boolean progress = false;
             boolean complete = true;
             java.util.Set<Integer> free = new java.util.HashSet<>();
             for (int i = 0; i < left.size(); i++) {
@@ -690,29 +689,53 @@ final class ContextSetPattern {
                 }
                 return new PropagatedBindings(PropagatedBindings.Status.SOLVED, completed);
             }
-        } while (progress);
-        java.util.Set<Integer> positions = positionsIn(left, right, work);
-        positions.removeIf(assignment::containsKey);
-        if (left.size() > 1 && positions.size() == 2) {
-            List<ContextSetPattern> reducedLeft = new ArrayList<>(), reducedRight = new ArrayList<>();
+            if (!progress) {
+                PropagatedBindings joint = inferPendingPairs(left, right, assignment, work);
+                if (joint.status != PropagatedBindings.Status.SOLVED) return joint;
+                assignment = joint.assignment;
+            }
+        } while (true);
+    }
+
+    private static PropagatedBindings inferPendingPairs(List<ContextSetPattern> left, List<ContextSetPattern> right,
+            Map<Integer, SemanticTermSnapshot> assignment, Runnable work) throws Exception {
+        java.util.Set<Integer> allPositions = positionsIn(left, right, work);
+        allPositions.removeIf(assignment::containsKey);
+        Map<java.util.Set<Integer>, List<Integer>> groups = new java.util.LinkedHashMap<>();
+        if (allPositions.size() >= 2) {
             for (int i = 0; i < left.size(); i++) {
+                work.run();
+                java.util.Set<Integer> positions = new java.util.HashSet<>();
+                left.get(i).collectVariables(positions, work);
+                right.get(i).collectVariables(positions, work);
+                positions.removeIf(assignment::containsKey);
+                if (allPositions.size() == 2) positions = allPositions;
+                if (positions.size() == 2) groups.computeIfAbsent(positions, key -> new ArrayList<>()).add(i);
+            }
+        }
+        for (Map.Entry<java.util.Set<Integer>, List<Integer>> group : groups.entrySet()) {
+            work.run();
+            if (group.getValue().size() < 2) continue;
+            List<ContextSetPattern> reducedLeft = new ArrayList<>(), reducedRight = new ArrayList<>();
+            for (int i : group.getValue()) {
                 work.run();
                 reducedLeft.add(left.get(i).withFixedMembers(assignment, work));
                 reducedRight.add(right.get(i).withFixedMembers(assignment, work));
             }
-            int[] rows = selectBasis(reducedLeft, reducedRight, positions, work);
+            int[] rows = selectBasis(reducedLeft, reducedRight, group.getKey(), work);
             if (rows[0] == rows[1]) {
                 if (!proportionalResidualsAgree(reducedLeft, reducedRight, rows[0], work))
                     return new PropagatedBindings(PropagatedBindings.Status.CONFLICT, Collections.emptyMap());
-            } else {
-                Optional<Map<Integer, SemanticTermSnapshot>> joint = replayBasis(reducedLeft, reducedRight, positions, rows, work);
-                if (!joint.isPresent())
-                    return new PropagatedBindings(PropagatedBindings.Status.CONFLICT, Collections.emptyMap());
-                // Only independent rows fix both contributions.
-                Map<Integer, SemanticTermSnapshot> completed = new HashMap<>(assignment);
-                completed.putAll(joint.get());
-                return new PropagatedBindings(PropagatedBindings.Status.SOLVED, completed);
+                continue;
             }
+            Optional<Map<Integer, SemanticTermSnapshot>> joint = replayBasis(
+                    reducedLeft, reducedRight, group.getKey(), rows, work);
+            if (!joint.isPresent())
+                return new PropagatedBindings(PropagatedBindings.Status.CONFLICT, Collections.emptyMap());
+            // Only independent rows fix both contributions.
+            Map<Integer, SemanticTermSnapshot> completed = new HashMap<>(assignment);
+            completed.putAll(joint.get());
+            return new PropagatedBindings(PropagatedBindings.Status.SOLVED, completed);
         }
         return new PropagatedBindings(PropagatedBindings.Status.INCOMPLETE, Collections.emptyMap());
     }
