@@ -1206,6 +1206,29 @@ public final class ContextSetPatternRunner {
         if (!pattern.matchingExactInputs(singleton, candidates, () -> {}).isEmpty()
                 || !pattern.matchingExactInputs(doubleMarker, java.util.Collections.singletonList(other), () -> {}).isEmpty())
             throw new AssertionError("Filtering must reject indivisible targets and nonmatching candidates");
+
+        Rule owner = (Rule) mind.getRules().iterator().next();
+        boolean checked = false;
+        for (List<Domain> branch : owner.getTree()) {
+            for (Domain literal : branch) {
+                if (!"flat".equals(literal.getPredicate(mind).getName(mind))) continue;
+                List<ContextProductionCapture.Clause> clauses = ContextProductionCapture.Clause.instantiateMatchingSetInputs(
+                        branch, owner, mind, literal, 0, doubleMarker, candidates, () -> {});
+                if (clauses.size() != 2 || clauses.get(0).equivalent(clauses.get(1)))
+                    throw new AssertionError("Equal flattened heads must retain distinct ordinary literals");
+                for (int index = 0; index < clauses.size(); index++) {
+                    ContextProductionCapture.Clause clause = clauses.get(index);
+                    SemanticTermSnapshot exact = matches.get(index);
+                    if (!clause.variables.isEmpty() || !clause.literals.stream().anyMatch(atom ->
+                            "source".equals(atom.predicate) && atom.arguments.get(0).value == exact)
+                            || !clause.literals.stream().anyMatch(atom ->
+                            "flat".equals(atom.predicate) && atom.arguments.get(0).value.semanticallyEquals(doubleMarker)))
+                        throw new AssertionError("Clause grounding must preserve both the constructor and the exact input");
+                }
+                checked = true;
+            }
+        }
+        if (!checked) throw new AssertionError("Expected captured clause with the selected constructor");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

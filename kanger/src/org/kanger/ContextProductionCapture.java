@@ -239,6 +239,28 @@ public final class ContextProductionCapture implements AutoCloseable {
             return new Clause(atoms);
         }
 
+        /** Ground a one-position clause for each exact candidate satisfying its selected set argument. */
+        static List<Clause> instantiateMatchingSetInputs(List<Domain> branch, org.kanger.units.Rule owner,
+                Mind mind, Domain selected, int argumentIndex, SemanticTermSnapshot target,
+                Iterable<SemanticTermSnapshot> candidates, Runnable work) throws Exception {
+            if (!branch.contains(selected)) throw new IllegalArgumentException("Selected literal must belong to the clause");
+            IArgument argument = selected.getArguments().get(argumentIndex);
+            if (argument.getType() != ArgumentType.FUNCTION)
+                throw new IllegalArgumentException("Selected argument must be a set constructor");
+            ContextSetPattern pattern = ContextSetPattern.capture(
+                    (org.kanger.units.Function) argument.getObject(mind), owner, mind, work);
+            Set<Integer> positions = new HashSet<>();
+            pattern.collectVariables(positions, work);
+            if (positions.size() != 1) throw new IllegalArgumentException("Exactly one set position required");
+            int position = positions.iterator().next();
+            List<Clause> result = new ArrayList<>();
+            for (SemanticTermSnapshot match : pattern.matchingExactInputs(target, candidates, work)) {
+                work.run();
+                result.add(instantiateSetClause(branch, owner, mind, Collections.singletonMap(position, match), work));
+            }
+            return Collections.unmodifiableList(result);
+        }
+
         /** Finite instances over a caller-supplied domain. This operation issues no model verdict. */
         static List<Clause> enumerateSetInstances(List<Domain> branch, org.kanger.units.Rule owner,
                 Mind mind, List<SemanticTermSnapshot> domain, int maximumInstances, Runnable work)
