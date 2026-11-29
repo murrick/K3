@@ -242,21 +242,27 @@ public final class ContextProductionCapture implements AutoCloseable {
         /** Ground a one-position clause for each exact candidate satisfying its selected set argument. */
         static List<Clause> instantiateMatchingSetInputs(List<Domain> branch, org.kanger.units.Rule owner,
                 Mind mind, Domain selected, int argumentIndex, SemanticTermSnapshot target,
-                Iterable<SemanticTermSnapshot> candidates, Runnable work) throws Exception {
+                Map<Integer, SemanticTermSnapshot> fixed, Iterable<SemanticTermSnapshot> candidates, Runnable work) throws Exception {
             if (!branch.contains(selected)) throw new IllegalArgumentException("Selected literal must belong to the clause");
             IArgument argument = selected.getArguments().get(argumentIndex);
             if (argument.getType() != ArgumentType.FUNCTION)
                 throw new IllegalArgumentException("Selected argument must be a set constructor");
             ContextSetPattern pattern = ContextSetPattern.capture(
-                    (org.kanger.units.Function) argument.getObject(mind), owner, mind, work);
+                    (org.kanger.units.Function) argument.getObject(mind), owner, mind, work).substituteFixed(fixed, work);
             Set<Integer> positions = new HashSet<>();
             pattern.collectVariables(positions, work);
-            if (positions.size() != 1) throw new IllegalArgumentException("Exactly one set position required");
+            if (positions.size() != 1) throw new IllegalArgumentException("Exactly one unbound set position required");
             int position = positions.iterator().next();
             List<Clause> result = new ArrayList<>();
+            Map<Integer, SemanticTermSnapshot> assignment = new HashMap<>();
+            for (Map.Entry<Integer, SemanticTermSnapshot> entry : fixed.entrySet()) {
+                work.run();
+                assignment.put(entry.getKey(), entry.getValue());
+            }
             for (SemanticTermSnapshot match : pattern.matchingExactInputs(target, candidates, work)) {
                 work.run();
-                result.add(instantiateSetClause(branch, owner, mind, Collections.singletonMap(position, match), work));
+                assignment.put(position, match);
+                result.add(instantiateSetClause(branch, owner, mind, assignment, work));
             }
             return Collections.unmodifiableList(result);
         }

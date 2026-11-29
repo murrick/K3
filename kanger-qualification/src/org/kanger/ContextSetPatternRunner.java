@@ -46,6 +46,7 @@ public final class ContextSetPatternRunner {
             checkForcedEmptyPropagation();
             checkNativeScalarAndSingletonBoundary();
             checkExactInputDomainFiltering();
+            checkAnchoredClauseFiltering();
             checkNativeConditionalCollision();
             checkConditionalCollisionCaptureBoundary();
             checkSourcedSetApplications();
@@ -1213,7 +1214,7 @@ public final class ContextSetPatternRunner {
             for (Domain literal : branch) {
                 if (!"flat".equals(literal.getPredicate(mind).getName(mind))) continue;
                 List<ContextProductionCapture.Clause> clauses = ContextProductionCapture.Clause.instantiateMatchingSetInputs(
-                        branch, owner, mind, literal, 0, doubleMarker, candidates, () -> {});
+                        branch, owner, mind, literal, 0, doubleMarker, java.util.Collections.emptyMap(), candidates, () -> {});
                 if (clauses.size() != 2 || clauses.get(0).equivalent(clauses.get(1)))
                     throw new AssertionError("Equal flattened heads must retain distinct ordinary literals");
                 for (int index = 0; index < clauses.size(); index++) {
@@ -1229,6 +1230,44 @@ public final class ContextSetPatternRunner {
             }
         }
         if (!checked) throw new AssertionError("Expected captured clause with the selected constructor");
+    }
+
+    private static void checkAnchoredClauseFiltering() throws Exception {
+        User user = new User();
+        Mind mind = new Mind(user);
+        user.setCurrentMind(mind);
+        if (!mind.compile("!@x @y source(x,y)->flat([x,x,y]);"))
+            throw new AssertionError("Anchored clause fixture");
+        Rule owner = (Rule) mind.getRules().iterator().next();
+        SemanticTermSnapshot scalar = SemanticTermSnapshot.capture(mind.getTerms().add("Marker"));
+        SemanticTermSnapshot singleton = SemanticTermSnapshot.capture(mind.getTerms().add(new Object[]{"Marker"}));
+        SemanticTermSnapshot fixed = SemanticTermSnapshot.capture(mind.getTerms().add("Fresh"));
+        SemanticTermSnapshot target = SemanticTermSnapshot.capture(mind.getTerms().add(new Object[]{"Marker", "Marker", "Fresh"}));
+        for (List<Domain> branch : owner.getTree()) {
+            Domain source = null, flat = null;
+            for (Domain literal : branch) {
+                String name = literal.getPredicate(mind).getName(mind);
+                if ("source".equals(name)) source = literal;
+                if ("flat".equals(name)) flat = literal;
+            }
+            if (source == null || flat == null) continue;
+            int y = ContextSetPattern.variablePosition(source.getArguments().get(1), owner, mind);
+            List<ContextProductionCapture.Clause> clauses = ContextProductionCapture.Clause.instantiateMatchingSetInputs(
+                    branch, owner, mind, flat, 0, target, java.util.Collections.singletonMap(y, fixed),
+                    java.util.Arrays.asList(scalar, singleton, fixed), () -> {});
+            if (clauses.size() != 2 || clauses.get(0).equivalent(clauses.get(1)))
+                throw new AssertionError("Fixed constructor contribution must preserve both exact matches");
+            for (int index = 0; index < clauses.size(); index++) {
+                SemanticTermSnapshot exact = index == 0 ? scalar : singleton;
+                if (!clauses.get(index).literals.stream().anyMatch(atom -> "source".equals(atom.predicate)
+                        && atom.arguments.get(0).value == exact && atom.arguments.get(1).value == fixed)
+                        || !clauses.get(index).literals.stream().anyMatch(atom -> "flat".equals(atom.predicate)
+                                && atom.arguments.get(0).value.semanticallyEquals(target)))
+                    throw new AssertionError("Grounded clause lost an exact value or the constructor result");
+            }
+            return;
+        }
+        throw new AssertionError("Anchored branch was not found");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

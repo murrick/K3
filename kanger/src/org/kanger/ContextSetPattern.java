@@ -782,6 +782,12 @@ final class ContextSetPattern {
         }
     }
 
+    ContextSetPattern substituteFixed(Map<Integer, SemanticTermSnapshot> assignment, Runnable work) {
+        Map<Integer, Integer> remaining = new HashMap<>();
+        countUnknownOccurrences(assignment, remaining, 1, work);
+        return reduceForPair(assignment, remaining, 1, work);
+    }
+
     private ContextSetPattern reduceForPair(Map<Integer, SemanticTermSnapshot> assignment,
             Map<Integer, Integer> coefficients, int side, Runnable work) {
         List<Member> reduced = new ArrayList<>();
