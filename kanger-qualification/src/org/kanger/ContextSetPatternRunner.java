@@ -1265,6 +1265,25 @@ public final class ContextSetPatternRunner {
                                 && atom.arguments.get(0).value.semanticallyEquals(target)))
                     throw new AssertionError("Grounded clause lost an exact value or the constructor result");
             }
+            int x = ContextSetPattern.variablePosition(source.getArguments().get(0), owner, mind);
+            Map<Integer, SemanticTermSnapshot> scalarRow = new HashMap<>(), singletonRow = new HashMap<>(), mixedRow = new HashMap<>();
+            scalarRow.put(x, scalar);
+            scalarRow.put(y, fixed);
+            singletonRow.put(x, singleton);
+            singletonRow.put(y, fixed);
+            mixedRow.put(x, scalar);
+            mixedRow.put(y, singleton);
+            List<ContextProductionCapture.Clause> correlated = ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
+                    branch, owner, mind, flat, 0, target, java.util.Arrays.asList(mixedRow, scalarRow, singletonRow), () -> {});
+            if (correlated.size() != 2 || !correlated.get(0).equivalent(clauses.get(0))
+                    || !correlated.get(1).equivalent(clauses.get(1))
+                    || !ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
+                            branch, owner, mind, flat, 0, target, java.util.Collections.singletonList(mixedRow), () -> {}).isEmpty())
+                throw new AssertionError("Assignment filtering must preserve only matching original rows");
+            List<ContextProductionCapture.Clause> sparse = ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
+                    branch, owner, mind, flat, 0, target, java.util.Arrays.asList(mixedRow, singletonRow), () -> {});
+            if (sparse.size() != 1 || !sparse.get(0).equivalent(clauses.get(1)))
+                throw new AssertionError("A matching combination absent from the input rows must not be invented");
             return;
         }
         throw new AssertionError("Anchored branch was not found");

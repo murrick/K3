@@ -243,12 +243,8 @@ public final class ContextProductionCapture implements AutoCloseable {
         static List<Clause> instantiateMatchingSetInputs(List<Domain> branch, org.kanger.units.Rule owner,
                 Mind mind, Domain selected, int argumentIndex, SemanticTermSnapshot target,
                 Map<Integer, SemanticTermSnapshot> fixed, Iterable<SemanticTermSnapshot> candidates, Runnable work) throws Exception {
-            if (!branch.contains(selected)) throw new IllegalArgumentException("Selected literal must belong to the clause");
-            IArgument argument = selected.getArguments().get(argumentIndex);
-            if (argument.getType() != ArgumentType.FUNCTION)
-                throw new IllegalArgumentException("Selected argument must be a set constructor");
-            ContextSetPattern pattern = ContextSetPattern.capture(
-                    (org.kanger.units.Function) argument.getObject(mind), owner, mind, work).substituteFixed(fixed, work);
+            ContextSetPattern pattern = selectedSetPattern(branch, owner, mind, selected, argumentIndex, work)
+                    .substituteFixed(fixed, work);
             Set<Integer> positions = new HashSet<>();
             pattern.collectVariables(positions, work);
             if (positions.size() != 1) throw new IllegalArgumentException("Exactly one unbound set position required");
@@ -265,6 +261,30 @@ public final class ContextProductionCapture implements AutoCloseable {
                 result.add(instantiateSetClause(branch, owner, mind, assignment, work));
             }
             return Collections.unmodifiableList(result);
+        }
+
+        /** Check exact correlated rows against the constructor and ground each matching native clause. */
+        static List<Clause> instantiateMatchingSetAssignments(List<Domain> branch, org.kanger.units.Rule owner,
+                Mind mind, Domain selected, int argumentIndex, SemanticTermSnapshot target,
+                Iterable<Map<Integer, SemanticTermSnapshot>> candidates, Runnable work) throws Exception {
+            ContextSetPattern pattern = selectedSetPattern(branch, owner, mind, selected, argumentIndex, work);
+            List<Clause> result = new ArrayList<>();
+            for (Map<Integer, SemanticTermSnapshot> assignment : candidates) {
+                work.run();
+                if (pattern.instantiate(assignment, work).semanticallyEquals(target)) {
+                    result.add(instantiateSetClause(branch, owner, mind, assignment, work));
+                }
+            }
+            return Collections.unmodifiableList(result);
+        }
+
+        private static ContextSetPattern selectedSetPattern(List<Domain> branch, org.kanger.units.Rule owner,
+                Mind mind, Domain selected, int argumentIndex, Runnable work) throws Exception {
+            if (!branch.contains(selected)) throw new IllegalArgumentException("Selected literal must belong to the clause");
+            IArgument argument = selected.getArguments().get(argumentIndex);
+            if (argument.getType() != ArgumentType.FUNCTION)
+                throw new IllegalArgumentException("Selected argument must be a set constructor");
+            return ContextSetPattern.capture((org.kanger.units.Function) argument.getObject(mind), owner, mind, work);
         }
 
         /** Finite instances over a caller-supplied domain. This operation issues no model verdict. */
