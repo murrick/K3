@@ -29,6 +29,36 @@ class CommuneQuantifiedAnswerTest {
         new CanonicalCommandProcessor().execute(new CommandParser().parse(
                 "ctx connect " + name + " trust own"), user);
     }
+    @Test void sameConstructorContributionDoesNotCollapseFederatedWriteDecisions() throws Exception {
+        create("Negative", "!~exact(Marker);");
+        open("Source");
+        try {
+            assertTrue(mind.compile("!@x source(x)->flat([x]), exact(x);"));
+            data.connectContext("Negative");
+            assertTrue(mind.query("!source([Marker]);", null, false));
+            assertEquals(Boolean.TRUE, mind.query("?flat([Marker]);", null, false));
+            assertEquals(Boolean.TRUE, mind.query("?exact([Marker]);", null, false));
+            long revision = data.getRevision();
+            ContextConnection pin = data.dmzTopology().get(0);
+
+            org.kanger.exception.ContextPairConflictException conflict = assertThrows(
+                    org.kanger.exception.ContextPairConflictException.class,
+                    () -> mind.query("!source(Marker);", null, false));
+            assertEquals(revision, conflict.getSourceBase().getRevision());
+            assertEquals(pin.getTarget().getRevision(), conflict.getTargetPin().getRevision());
+            assertTrue(conflict.toString().contains("Source@" + revision + " / Negative@1"));
+            assertTrue(conflict.getCollisions().stream().anyMatch(collision ->
+                    collision.getLeft().contains("exact(Marker)") && collision.getRight().contains("exact(Marker)")));
+            assertEquals(revision, data.getRevision());
+            assertEquals(pin.getTarget(), data.dmzTopology().get(0).getTarget());
+            assertNotEquals(Boolean.TRUE, mind.query("?source(Marker);", null, false));
+            assertEquals(Boolean.TRUE, mind.query("?source([Marker]);", null, false));
+            assertEquals(Boolean.TRUE, mind.query("?flat([Marker]);", null, false));
+        } finally {
+            close();
+        }
+    }
+
     @Test void splitSetConclusionsCollideOnlyAtMatchingBinding() throws Exception {
         create("Negative", "!@x trigger(x)->~signed([x,x]);");
         open("Source");
