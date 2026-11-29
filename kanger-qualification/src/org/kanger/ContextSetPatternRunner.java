@@ -45,6 +45,7 @@ public final class ContextSetPatternRunner {
             checkPropagationDivisibility();
             checkForcedEmptyPropagation();
             checkNativeScalarAndSingletonBoundary();
+            checkExactInputDomainFiltering();
             checkNativeConditionalCollision();
             checkConditionalCollisionCaptureBoundary();
             checkSourcedSetApplications();
@@ -1184,6 +1185,27 @@ public final class ContextSetPatternRunner {
             if (Boolean.TRUE.equals(mind.query("?exact(" + other + ");", null, false)))
                 throw new AssertionError("The ordinary literal must distinguish a scalar from a singleton set");
         }
+    }
+
+    private static void checkExactInputDomainFiltering() throws Exception {
+        User user = new User();
+        Mind mind = new Mind(user);
+        user.setCurrentMind(mind);
+        if (!mind.compile("!@x source(x)->flat([x,x]), exact(x);"))
+            throw new AssertionError("Exact input filtering fixture");
+        ContextSetPattern pattern = capturePatterns(mind).get("flat");
+        SemanticTermSnapshot scalar = SemanticTermSnapshot.capture(mind.getTerms().add("Marker"));
+        SemanticTermSnapshot singleton = SemanticTermSnapshot.capture(mind.getTerms().add(new Object[]{"Marker"}));
+        SemanticTermSnapshot doubleMarker = SemanticTermSnapshot.capture(mind.getTerms().add(new Object[]{"Marker", "Marker"}));
+        SemanticTermSnapshot other = SemanticTermSnapshot.capture(mind.getTerms().add("Other"));
+        List<SemanticTermSnapshot> candidates = java.util.Arrays.asList(other, singleton, doubleMarker, scalar);
+        List<SemanticTermSnapshot> matches = pattern.matchingExactInputs(doubleMarker, candidates, () -> {});
+        if (matches.size() != 2 || matches.get(0) != singleton || matches.get(1) != scalar
+                || matches.get(0).semanticallyEquals(matches.get(1)))
+            throw new AssertionError("Filtering must retain exact distinct scalar and singleton originals");
+        if (!pattern.matchingExactInputs(singleton, candidates, () -> {}).isEmpty()
+                || !pattern.matchingExactInputs(doubleMarker, java.util.Collections.singletonList(other), () -> {}).isEmpty())
+            throw new AssertionError("Filtering must reject indivisible targets and nonmatching candidates");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

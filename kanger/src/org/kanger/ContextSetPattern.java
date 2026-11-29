@@ -457,6 +457,24 @@ final class ContextSetPattern {
         return inferInputMembers(target, constants, coefficients.values().iterator().next(), work);
     }
 
+    /** Filter a supplied exact input domain without replacing values by their flattened representatives. */
+    List<SemanticTermSnapshot> matchingExactInputs(SemanticTermSnapshot target,
+            Iterable<SemanticTermSnapshot> candidates, Runnable work) {
+        Optional<List<SemanticTermSnapshot>> required = inferSingleInputMembers(target, work);
+        if (!required.isPresent()) return Collections.emptyList();
+        List<SemanticTermSnapshot> matches = new ArrayList<>();
+        for (SemanticTermSnapshot candidate : candidates) {
+            work.run();
+            List<SemanticTermSnapshot> members = new ArrayList<>();
+            candidate.visitFlatSetMembers(members::add, work);
+            if (members.size() == required.get().size()
+                    && subtractAndDivide(members, required.get(), 1, work).isPresent()) {
+                matches.add(candidate);
+            }
+        }
+        return Collections.unmodifiableList(matches);
+    }
+
     private static Optional<List<SemanticTermSnapshot>> inferInputMembers(SemanticTermSnapshot target,
             List<SemanticTermSnapshot> constants, int coefficient, Runnable work) {
         if (target.getType() != DataType.SET) return Optional.empty();
