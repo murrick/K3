@@ -19,6 +19,33 @@ import org.kanger.units.TVariable;
 public final class ContextProductionCapture implements AutoCloseable {
     private static final ThreadLocal<ContextProductionCapture> ACTIVE = new ThreadLocal<>();
 
+    /** Copy native answer rows into a detached, exact rule-relative assignment domain. */
+    static List<Map<Integer, SemanticTermSnapshot>> captureExactAnswerRows(
+            Iterable<Map<String, ITerm>> rows, Map<String, Integer> positions, Runnable work) throws Exception {
+        if (positions.isEmpty()) throw new IllegalArgumentException("Explicit answer positions required");
+        Set<Integer> seen = new HashSet<>();
+        for (Map.Entry<String, Integer> binding : positions.entrySet()) {
+            work.run();
+            if (binding.getKey() == null || binding.getKey().isEmpty() || binding.getValue() == null
+                    || binding.getValue() < 0 || !seen.add(binding.getValue()))
+                throw new IllegalArgumentException("Unique named rule positions required");
+        }
+        List<Map<Integer, SemanticTermSnapshot>> captured = new ArrayList<>();
+        for (Map<String, ITerm> row : rows) {
+            work.run();
+            Map<Integer, SemanticTermSnapshot> assignment = new HashMap<>();
+            for (Map.Entry<String, Integer> binding : positions.entrySet()) {
+                work.run();
+                ITerm value = row.get(binding.getKey());
+                if (value == null || !SemanticTermSnapshot.isOrdinaryValue(value))
+                    throw new IllegalArgumentException("Missing or unsupported answer value for " + binding.getKey());
+                assignment.put(binding.getValue(), SemanticTermSnapshot.capture(value));
+            }
+            captured.add(Collections.unmodifiableMap(assignment));
+        }
+        return Collections.unmodifiableList(captured);
+    }
+
     /** Exact primary source occurrence supplied by the isolated replay owner. */
     public static final class Source {
         public final UUID context;

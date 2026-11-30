@@ -1287,12 +1287,17 @@ public final class ContextSetPatternRunner {
             if (!mind.compile("!source(Marker,[Marker]); !source([Marker],Fresh);")
                     || !Boolean.TRUE.equals(mind.query("?$x $y source(x,y);", null, false)))
                 throw new AssertionError("Native source query must produce exact assignment rows");
-            List<Map<Integer, SemanticTermSnapshot>> nativeRows = new java.util.ArrayList<>();
-            for (Map<String, org.kanger.interfaces.ITerm> row : mind.getValues()) {
-                Map<Integer, SemanticTermSnapshot> nativeRow = new HashMap<>();
-                nativeRow.put(x, SemanticTermSnapshot.capture(row.get("x")));
-                nativeRow.put(y, SemanticTermSnapshot.capture(row.get("y")));
-                nativeRows.add(nativeRow);
+            Map<String, Integer> answerPositions = new HashMap<>();
+            answerPositions.put("x", x);
+            answerPositions.put("y", y);
+            List<Map<Integer, SemanticTermSnapshot>> nativeRows = ContextProductionCapture.captureExactAnswerRows(
+                    mind.getValues(), answerPositions, () -> {});
+            try {
+                ContextProductionCapture.captureExactAnswerRows(mind.getValues(),
+                        java.util.Collections.singletonMap("missing", x), () -> {});
+                throw new AssertionError("A missing projected variable must not silently drop a native row");
+            } catch (IllegalArgumentException expected) {
+                if (!expected.getMessage().contains("missing")) throw expected;
             }
             List<ContextProductionCapture.Clause> nativeMatches =
                     ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
