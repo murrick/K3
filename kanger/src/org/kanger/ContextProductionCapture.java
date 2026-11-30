@@ -4,6 +4,7 @@ package org.kanger;
 import java.util.*;
 import org.kanger.enums.QueryPass;
 import org.kanger.enums.ArgumentType;
+import org.kanger.enums.Enums;
 import org.kanger.interfaces.IArgument;
 import org.kanger.interfaces.IRule;
 import org.kanger.interfaces.ITerm;
@@ -18,6 +19,31 @@ import org.kanger.units.TVariable;
  */
 public final class ContextProductionCapture implements AutoCloseable {
     private static final ThreadLocal<ContextProductionCapture> ACTIVE = new ThreadLocal<>();
+
+    static final class ExactAnswerObservation {
+        final Boolean result;
+        final List<Map<Integer, SemanticTermSnapshot>> rows;
+
+        private ExactAnswerObservation(Boolean result, List<Map<Integer, SemanticTermSnapshot>> rows) {
+            this.result = result;
+            this.rows = rows;
+        }
+    }
+
+    /** Observe one read query and detach only the true answer rows from that operation. */
+    static ExactAnswerObservation observeExactAnswers(Mind boundary, String query, Map<String, Integer> positions,
+            Runnable work) throws Exception {
+        if (query == null || query.isEmpty() || query.charAt(0) != Enums.SUC)
+            throw new IllegalArgumentException("A native read query is required");
+        if (boundary.getUser().getCurrentMind() != boundary)
+            throw new IllegalStateException("Current owning answer boundary required");
+        work.run();
+        Boolean result = boundary.query(query, null, false);
+        if (boundary.getUser().getCurrentMind() != boundary)
+            throw new IllegalStateException("Answer query changed its owning boundary");
+        return new ExactAnswerObservation(result, Boolean.TRUE.equals(result)
+                ? captureExactAnswerRows(boundary.getValues(), positions, work) : Collections.emptyList());
+    }
 
     /** Copy native answer rows into a detached, exact rule-relative assignment domain. */
     static List<Map<Integer, SemanticTermSnapshot>> captureExactAnswerRows(

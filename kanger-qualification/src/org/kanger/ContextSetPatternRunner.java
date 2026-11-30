@@ -1285,20 +1285,31 @@ public final class ContextSetPatternRunner {
                     branch, owner, mind, flat, 0, target, java.util.Arrays.asList(mixedRow, singletonRow), () -> {});
             if (sparse.size() != 1 || !sparse.get(0).equivalent(clauses.get(1)))
                 throw new AssertionError("A matching combination absent from the input rows must not be invented");
-            if (!mind.compile("!source(Marker,[Marker]); !source([Marker],Fresh);")
-                    || !Boolean.TRUE.equals(mind.query("?$x $y source(x,y);", null, false)))
-                throw new AssertionError("Native source query must produce exact assignment rows");
+            if (!mind.compile("!source(Marker,[Marker]); !source([Marker],Fresh);"))
+                throw new AssertionError("Native source query fixture");
             Map<String, Integer> answerPositions = new HashMap<>();
             answerPositions.put("x", x);
             answerPositions.put("y", y);
-            List<Map<Integer, SemanticTermSnapshot>> nativeRows = ContextProductionCapture.captureExactAnswerRows(
-                    mind.getValues(), answerPositions, () -> {});
+            ContextProductionCapture.ExactAnswerObservation observed = ContextProductionCapture.observeExactAnswers(
+                    mind, "?$x $y source(x,y);", answerPositions, () -> {});
+            if (!Boolean.TRUE.equals(observed.result)) throw new AssertionError("Native source query must return true");
+            List<Map<Integer, SemanticTermSnapshot>> nativeRows = observed.rows;
             try {
                 ContextProductionCapture.captureExactAnswerRows(mind.getValues(),
                         java.util.Collections.singletonMap("missing", x), () -> {});
                 throw new AssertionError("A missing projected variable must not silently drop a native row");
             } catch (IllegalArgumentException expected) {
                 if (!expected.getMessage().contains("missing")) throw expected;
+            }
+            ContextProductionCapture.ExactAnswerObservation absent = ContextProductionCapture.observeExactAnswers(
+                    mind, "?$x $y missingSource(x,y);", answerPositions, () -> {});
+            if (Boolean.TRUE.equals(absent.result) || !absent.rows.isEmpty() || nativeRows.size() != 2)
+                throw new AssertionError("An unsuccessful query must not consume or reuse prior answer rows");
+            try {
+                ContextProductionCapture.observeExactAnswers(mind, "!source(Marker,Fresh);", answerPositions, () -> {});
+                throw new AssertionError("A write must never enter the read observation path");
+            } catch (IllegalArgumentException expected) {
+                if (!expected.getMessage().contains("read query")) throw expected;
             }
             List<ContextProductionCapture.Clause> nativeMatches =
                     ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
