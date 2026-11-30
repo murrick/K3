@@ -29,7 +29,7 @@ class CommuneQuantifiedAnswerTest {
         new CanonicalCommandProcessor().execute(new CommandParser().parse(
                 "ctx connect " + name + " trust own"), user);
     }
-    @Test void federatedAnswerRowsAreOutsideTheLocalCanonicalQuery() throws Exception {
+    @Test void ephemeralLocalReadsPreserveFederatedAnswersAndPublishedRevision() throws Exception {
         create("Remote", "!source([Marker],Fresh);");
         open("Source");
         try {
@@ -37,11 +37,37 @@ class CommuneQuantifiedAnswerTest {
             data.connectContext("Remote");
             assertEquals(Boolean.TRUE, mind.query("?$x $y source(x,y);", null, false));
             assertEquals(2, mind.getValues().size());
-            assertEquals(Boolean.TRUE, mind.queryCanonical("?$x $y source(x,y);", null, false));
-            assertEquals(1, mind.getValues().size());
-            Map<String, org.kanger.interfaces.ITerm> row = mind.getValues().iterator().next();
-            assertEquals("Other", row.get("x").toString());
-            assertEquals("Local", row.get("y").toString());
+            long revision = data.getRevision();
+            ContextConnection pin = data.dmzTopology().get(0);
+            Mind child = Mind.ephemeralChild(mind);
+            try {
+                assertEquals(Boolean.TRUE, child.queryCanonical("?$x $y source(x,y);", null, false));
+                assertEquals(1, child.getValues().size());
+                Map<String, org.kanger.interfaces.ITerm> row = child.getValues().iterator().next();
+                assertEquals("Other", row.get("x").toString());
+                assertEquals("Local", row.get("y").toString());
+            } finally {
+                mind.discardEphemeral(child);
+            }
+            assertEquals(revision, data.getRevision());
+            Mind missing = Mind.ephemeralChild(mind);
+            try {
+                assertNotEquals(Boolean.TRUE, missing.queryCanonical("?unseenDiagnostic(NewValue);", null, false));
+            } finally {
+                mind.discardEphemeral(missing);
+            }
+            assertEquals(revision, data.getRevision());
+            try (ContextSnapshot published = ContextSnapshot.open(directory.resolve("Source"))) {
+                assertEquals(revision, published.getRevision());
+            }
+            assertSame(pin, data.dmzTopology().get(0));
+            assertSame(mind, user.getCurrentMind());
+            assertEquals(2, mind.getValues().size());
+            Set<String> sources = new HashSet<>();
+            for (Map<String, org.kanger.interfaces.ITerm> row : mind.getValues()) {
+                sources.add(row.get("x").toString() + ":" + row.get("y").toString());
+            }
+            assertEquals(new HashSet<>(Arrays.asList("Other:Local", "[Marker]:Fresh")), sources);
         } finally {
             close();
         }
