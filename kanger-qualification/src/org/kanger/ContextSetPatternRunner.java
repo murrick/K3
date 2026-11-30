@@ -1284,6 +1284,23 @@ public final class ContextSetPatternRunner {
                     branch, owner, mind, flat, 0, target, java.util.Arrays.asList(mixedRow, singletonRow), () -> {});
             if (sparse.size() != 1 || !sparse.get(0).equivalent(clauses.get(1)))
                 throw new AssertionError("A matching combination absent from the input rows must not be invented");
+            if (!mind.compile("!source(Marker,[Marker]); !source([Marker],Fresh);")
+                    || !Boolean.TRUE.equals(mind.query("?$x $y source(x,y);", null, false)))
+                throw new AssertionError("Native source query must produce exact assignment rows");
+            List<Map<Integer, SemanticTermSnapshot>> nativeRows = new java.util.ArrayList<>();
+            for (Map<String, org.kanger.interfaces.ITerm> row : mind.getValues()) {
+                Map<Integer, SemanticTermSnapshot> nativeRow = new HashMap<>();
+                nativeRow.put(x, SemanticTermSnapshot.capture(row.get("x")));
+                nativeRow.put(y, SemanticTermSnapshot.capture(row.get("y")));
+                nativeRows.add(nativeRow);
+            }
+            List<ContextProductionCapture.Clause> nativeMatches =
+                    ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
+                            branch, owner, mind, flat, 0, target, nativeRows, () -> {});
+            if (nativeRows.size() != 2 || nativeMatches.size() != 1 || !nativeMatches.get(0).equivalent(clauses.get(1))
+                    || !Boolean.TRUE.equals(mind.query("?flat([Marker,Marker,Fresh]);", null, false))
+                    || Boolean.TRUE.equals(mind.query("?source(Marker,Fresh);", null, false)))
+                throw new AssertionError("Filtered clause must agree with native source and constructor replay");
             return;
         }
         throw new AssertionError("Anchored branch was not found");
