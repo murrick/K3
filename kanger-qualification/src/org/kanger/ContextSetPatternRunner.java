@@ -1291,12 +1291,17 @@ public final class ContextSetPatternRunner {
             Map<String, Integer> answerPositions = new HashMap<>();
             answerPositions.put("x", x);
             answerPositions.put("y", y);
+            if (!Boolean.TRUE.equals(mind.query("?$x $y source(x,y);", null, false)) || mind.getValues().size() != 2)
+                throw new AssertionError("Expected an existing operator answer");
+            Boolean priorResult = mind.getQueryResult();
+            List<Map<Integer, SemanticTermSnapshot>> priorRows = ContextProductionCapture.captureExactAnswerRows(
+                    mind.getValues(), answerPositions, () -> {});
             ContextProductionCapture.ExactAnswerObservation observed = ContextProductionCapture.observeLocalExactAnswers(
                     mind, "?$x $y source(x,y);", answerPositions, () -> {});
             if (!Boolean.TRUE.equals(observed.result)) throw new AssertionError("Native source query must return true");
             List<Map<Integer, SemanticTermSnapshot>> nativeRows = observed.rows;
             try {
-                ContextProductionCapture.captureExactAnswerRows(mind.getValues(),
+                ContextProductionCapture.observeLocalExactAnswers(mind, "?$x $y source(x,y);",
                         java.util.Collections.singletonMap("missing", x), () -> {});
                 throw new AssertionError("A missing projected variable must not silently drop a native row");
             } catch (IllegalArgumentException expected) {
@@ -1304,7 +1309,9 @@ public final class ContextSetPatternRunner {
             }
             ContextProductionCapture.ExactAnswerObservation absent = ContextProductionCapture.observeLocalExactAnswers(
                     mind, "?$x $y missingSource(x,y);", answerPositions, () -> {});
-            if (Boolean.TRUE.equals(absent.result) || !absent.rows.isEmpty() || nativeRows.size() != 2)
+            if (Boolean.TRUE.equals(absent.result) || !absent.rows.isEmpty() || nativeRows.size() != 2
+                    || mind.getValues().size() != priorRows.size() || !java.util.Objects.equals(priorResult, mind.getQueryResult())
+                    || mind.pendingTransactionCount() != 0)
                 throw new AssertionError("An unsuccessful query must not consume or reuse prior answer rows");
             try {
                 ContextProductionCapture.observeLocalExactAnswers(mind, "!source(Marker,Fresh);", answerPositions, () -> {});

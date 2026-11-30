@@ -38,11 +38,16 @@ public final class ContextProductionCapture implements AutoCloseable {
         if (boundary.getUser().getCurrentMind() != boundary)
             throw new IllegalStateException("Current owning answer boundary required");
         work.run();
-        Boolean result = boundary.queryCanonical(query, null, false);
-        if (boundary.getUser().getCurrentMind() != boundary)
-            throw new IllegalStateException("Answer query changed its owning boundary");
-        return new ExactAnswerObservation(result, Boolean.TRUE.equals(result)
-                ? captureExactAnswerRows(boundary.getValues(), positions, work) : Collections.emptyList());
+        Mind child = Mind.ephemeralChild(boundary);
+        try {
+            Boolean result = child.queryCanonical(query, null, false);
+            if (boundary.getUser().getCurrentMind() != boundary)
+                throw new IllegalStateException("Answer query changed its owning boundary");
+            return new ExactAnswerObservation(result, Boolean.TRUE.equals(result)
+                    ? captureExactAnswerRows(child.getValues(), positions, work) : Collections.emptyList());
+        } finally {
+            boundary.discardEphemeral(child);
+        }
     }
 
     /** Copy native answer rows into a detached, exact rule-relative assignment domain. */
