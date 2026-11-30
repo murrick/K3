@@ -1115,7 +1115,7 @@ final class ContextSetPattern {
         int count = 0;
         for (SemanticTermSnapshot candidate : members) {
             work.run();
-            if (candidate.semanticallyEquals(member)) count++;
+            if (candidate.semanticallyEquals(member, work)) count++;
         }
         return count;
     }
@@ -1124,7 +1124,7 @@ final class ContextSetPattern {
             SemanticTermSnapshot member, Runnable work) {
         for (int i = 0; i < leaves.size(); i++) {
             work.run();
-            if (!used[i] && member.semanticallyEquals(leaves.get(i))) return i;
+            if (!used[i] && member.semanticallyEquals(leaves.get(i), work)) return i;
         }
         return -1;
     }
@@ -1138,12 +1138,16 @@ final class ContextSetPattern {
                     ? member.constant : requireBinding(member.variable, assignment);
             value.appendFlatSetMembers(values, work);
         }
-        return captureFlatSet(values);
+        return captureFlatSet(values, work);
     }
 
     private static SemanticTermSnapshot captureFlatSet(List<ITerm> values) throws Exception {
+        return captureFlatSet(values, null);
+    }
+
+    private static SemanticTermSnapshot captureFlatSet(List<ITerm> values, Runnable work) throws Exception {
         Term set = new Term();
         set.setPersistentState(DataType.SET, values, 0, 0, -1L, -1L, false);
-        return SemanticTermSnapshot.capture(set);
+        return SemanticTermSnapshot.capture(set, work);
     }
 }

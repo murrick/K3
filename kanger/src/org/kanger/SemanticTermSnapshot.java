@@ -233,6 +233,14 @@ public final class SemanticTermSnapshot {
                 other.materialize());
     }
 
+    boolean semanticallyEquals(SemanticTermSnapshot other, Runnable work) {
+        work.run();
+        if (other == null || type != other.type || hash != other.hash) return false;
+        chargePayload(work);
+        other.chargePayload(work);
+        return materialize().equalsTo(other.materialize(), work);
+    }
+
     /**
      * Recreates a detached Term with no operational ID or Mind ownership.
      */

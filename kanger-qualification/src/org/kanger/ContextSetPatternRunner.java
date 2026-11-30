@@ -1335,6 +1335,20 @@ public final class ContextSetPatternRunner {
         List<Map<Integer, SemanticTermSnapshot>> retry = ContextProductionCapture.captureExactAnswerRows(rows, positions, () -> {});
         if (retry.size() != 1 || !retry.get(0).get(0).semanticallyEquals(SemanticTermSnapshot.capture(value)))
             throw new AssertionError("Exhaustion must not change exact capture on retry");
+
+        SemanticTermSnapshot snapshot = retry.get(0).get(0);
+        SemanticTermSnapshot same = SemanticTermSnapshot.capture(value);
+        remaining[0] = 12;
+        try {
+            snapshot.semanticallyEquals(same, () -> {
+                if (--remaining[0] < 0) throw exhausted;
+            });
+            throw new AssertionError("Matching composite values must also charge their members");
+        } catch (IllegalStateException expected) {
+            if (expected != exhausted) throw expected;
+        }
+        if (!snapshot.semanticallyEquals(same, () -> {}))
+            throw new AssertionError("Bounded comparison must preserve native equality on retry");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

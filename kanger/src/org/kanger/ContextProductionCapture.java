@@ -297,7 +297,7 @@ public final class ContextProductionCapture implements AutoCloseable {
             List<Clause> result = new ArrayList<>();
             for (Map<Integer, SemanticTermSnapshot> assignment : candidates) {
                 work.run();
-                if (pattern.instantiate(assignment, work).semanticallyEquals(target)) {
+                if (pattern.instantiate(assignment, work).semanticallyEquals(target, work)) {
                     result.add(instantiateSetClause(branch, owner, mind, assignment, work));
                 }
             }
