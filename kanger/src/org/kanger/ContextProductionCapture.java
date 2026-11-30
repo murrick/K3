@@ -315,17 +315,47 @@ public final class ContextProductionCapture implements AutoCloseable {
             return Collections.unmodifiableList(result);
         }
 
-        /** Check exact correlated rows against the constructor and ground each matching native clause. */
+        static final class SetTarget {
+            final Domain literal;
+            final int argument;
+            final SemanticTermSnapshot value;
+
+            SetTarget(Domain literal, int argument, SemanticTermSnapshot value) {
+                this.literal = Objects.requireNonNull(literal);
+                this.argument = argument;
+                this.value = Objects.requireNonNull(value);
+            }
+        }
+
         static List<Clause> instantiateMatchingSetAssignments(List<Domain> branch, org.kanger.units.Rule owner,
                 Mind mind, Domain selected, int argumentIndex, SemanticTermSnapshot target,
                 Iterable<Map<Integer, SemanticTermSnapshot>> candidates, Runnable work) throws Exception {
-            ContextSetPattern pattern = selectedSetPattern(branch, owner, mind, selected, argumentIndex, work);
+            return instantiateMatchingSetAssignments(branch, owner, mind,
+                    Collections.singletonList(new SetTarget(selected, argumentIndex, target)), candidates, work);
+        }
+
+        /** Ground only rows that satisfy every selected constructor together. */
+        static List<Clause> instantiateMatchingSetAssignments(List<Domain> branch, org.kanger.units.Rule owner,
+                Mind mind, List<SetTarget> targets, Iterable<Map<Integer, SemanticTermSnapshot>> candidates,
+                Runnable work) throws Exception {
+            if (targets.isEmpty()) throw new IllegalArgumentException("At least one set target required");
+            List<ContextSetPattern> patterns = new ArrayList<>();
+            for (SetTarget target : targets) {
+                work.run();
+                patterns.add(selectedSetPattern(branch, owner, mind, target.literal, target.argument, work));
+            }
             List<Clause> result = new ArrayList<>();
             for (Map<Integer, SemanticTermSnapshot> assignment : candidates) {
                 work.run();
-                if (pattern.instantiate(assignment, work).semanticallyEquals(target, work)) {
-                    result.add(instantiateSetClause(branch, owner, mind, assignment, work));
+                boolean matches = true;
+                for (int i = 0; i < patterns.size(); i++) {
+                    work.run();
+                    if (!patterns.get(i).instantiate(assignment, work).semanticallyEquals(targets.get(i).value, work)) {
+                        matches = false;
+                        break;
+                    }
                 }
+                if (matches) result.add(instantiateSetClause(branch, owner, mind, assignment, work));
             }
             return Collections.unmodifiableList(result);
         }

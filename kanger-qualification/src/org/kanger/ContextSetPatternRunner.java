@@ -48,6 +48,7 @@ public final class ContextSetPatternRunner {
             checkExactInputDomainFiltering();
             checkAnchoredClauseFiltering();
             checkAnswerCaptureBudget();
+            checkJointSetTargets();
             checkNativeConditionalCollision();
             checkConditionalCollisionCaptureBoundary();
             checkSourcedSetApplications();
@@ -1360,6 +1361,50 @@ public final class ContextSetPatternRunner {
         }
         if (!snapshot.semanticallyEquals(same, () -> {}))
             throw new AssertionError("Bounded comparison must preserve native equality on retry");
+    }
+
+    private static void checkJointSetTargets() throws Exception {
+        User user = new User();
+        Mind mind = new Mind(user);
+        user.setCurrentMind(mind);
+        if (!mind.compile("!@x @y source(x,y)->indexed([x],[y]);"))
+            throw new AssertionError("Shared set targets fixture");
+        Rule owner = (Rule) mind.getRules().iterator().next();
+        List<Domain> branch = owner.getTree().get(0);
+        Domain source = null, indexed = null;
+        for (Domain literal : branch) {
+            String name = literal.getPredicate(mind).getName(mind);
+            if ("source".equals(name)) source = literal;
+            if ("indexed".equals(name)) indexed = literal;
+        }
+        if (source == null || indexed == null) throw new AssertionError("Expected source and indexed in one branch");
+        Map<String, Integer> positions = new HashMap<>();
+        positions.put("x", ContextSetPattern.variablePosition(source.getArguments().get(0), owner, mind));
+        positions.put("y", ContextSetPattern.variablePosition(source.getArguments().get(1), owner, mind));
+        if (!mind.compile("!source(Marker,Other); !source(Other,Marker);"))
+            throw new AssertionError("Native rows for set target fixture");
+        SemanticTermSnapshot marker = SemanticTermSnapshot.capture(mind.getTerms().add(new Object[]{"Marker"}));
+        List<ContextProductionCapture.Clause.SetTarget> both = java.util.Arrays.asList(
+                new ContextProductionCapture.Clause.SetTarget(indexed, 0, marker),
+                new ContextProductionCapture.Clause.SetTarget(indexed, 1, marker));
+        ContextProductionCapture.ExactAnswerObservation initial =
+                ContextProductionCapture.observeExactAnswers(mind, "?$x $y source(x,y);", positions, () -> {});
+        if (initial.rows.size() != 2
+                || ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
+                        branch, owner, mind, indexed, 0, marker, initial.rows, () -> {}).size() != 1
+                || ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
+                        branch, owner, mind, indexed, 1, marker, initial.rows, () -> {}).size() != 1
+                || !ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
+                        branch, owner, mind, both, initial.rows, () -> {}).isEmpty()
+                || Boolean.TRUE.equals(mind.query("?indexed([Marker],[Marker]);", null, false)))
+            throw new AssertionError("Separate set matches cannot be combined from different source rows");
+        if (!mind.compile("!source([Marker],Marker);")) throw new AssertionError("Positive target fixture");
+        ContextProductionCapture.ExactAnswerObservation extended =
+                ContextProductionCapture.observeExactAnswers(mind, "?$x $y source(x,y);", positions, () -> {});
+        if (ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
+                branch, owner, mind, both, extended.rows, () -> {}).size() != 1
+                || !Boolean.TRUE.equals(mind.query("?indexed([Marker],[Marker]);", null, false)))
+            throw new AssertionError("A joint match must agree with the native result");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {
