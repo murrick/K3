@@ -29,6 +29,36 @@ class CommuneQuantifiedAnswerTest {
         new CanonicalCommandProcessor().execute(new CommandParser().parse(
                 "ctx connect " + name + " trust own"), user);
     }
+    @Test void federatedSetConflictRequiresBothTargetsOnTheSameSourceRow() throws Exception {
+        create("Negative", "!~indexed([Marker],[Marker]);");
+        open("Source");
+        try {
+            assertTrue(mind.compile("!@x @y source(x,y)->indexed([x],[y]);"));
+            data.connectContext("Negative");
+            assertTrue(mind.query("!source(Marker,Other);", null, false));
+            assertTrue(mind.query("!source(Other,Marker);", null, false));
+            assertEquals(Boolean.TRUE, mind.query("?indexed([Marker],[Other]);", null, false));
+            assertEquals(Boolean.TRUE, mind.query("?indexed([Other],[Marker]);", null, false));
+
+            long revision = data.getRevision();
+            ContextConnection pin = data.dmzTopology().get(0);
+            org.kanger.exception.ContextPairConflictException conflict = assertThrows(
+                    org.kanger.exception.ContextPairConflictException.class,
+                    () -> mind.query("!source([Marker],Marker);", null, false));
+            assertTrue(conflict.toString().contains("Source@" + revision + " / Negative@1"));
+            assertTrue(conflict.getCollisions().stream().anyMatch(collision ->
+                    collision.getLeft().contains("indexed([Marker],[Marker])")
+                    && collision.getRight().contains("indexed([Marker],[Marker])")));
+            assertEquals(revision, data.getRevision());
+            assertEquals(pin.getTarget(), data.dmzTopology().get(0).getTarget());
+            assertNotEquals(Boolean.TRUE, mind.query("?source([Marker],Marker);", null, false));
+            assertEquals(Boolean.TRUE, mind.query("?source(Marker,Other);", null, false));
+            assertEquals(Boolean.TRUE, mind.query("?source(Other,Marker);", null, false));
+        } finally {
+            close();
+        }
+    }
+
     @Test void sameConstructorContributionDoesNotCollapseFederatedWriteDecisions() throws Exception {
         create("Negative", "!~exact(Marker);");
         open("Source");
