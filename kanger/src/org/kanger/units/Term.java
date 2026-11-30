@@ -487,6 +487,11 @@ public class Term implements IUnit<Term>, ITerm {
         return new ArrayList<ITerm>(expandedSetMembers());
     }
 
+    /** Resolve SET membership while charging the expansion work before materialization. */
+    public List<ITerm> semanticMembers(Runnable work) throws Exception {
+        return new ArrayList<ITerm>(expandedSetMembers(work));
+    }
+
     @Override
     public int getHash() {
         return getHash(null);

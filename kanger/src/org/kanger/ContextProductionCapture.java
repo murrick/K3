@@ -37,9 +37,8 @@ public final class ContextProductionCapture implements AutoCloseable {
             for (Map.Entry<String, Integer> binding : positions.entrySet()) {
                 work.run();
                 ITerm value = row.get(binding.getKey());
-                if (value == null || !SemanticTermSnapshot.isOrdinaryValue(value))
-                    throw new IllegalArgumentException("Missing or unsupported answer value for " + binding.getKey());
-                assignment.put(binding.getValue(), SemanticTermSnapshot.capture(value));
+                if (value == null) throw new IllegalArgumentException("Missing answer value for " + binding.getKey());
+                assignment.put(binding.getValue(), SemanticTermSnapshot.capture(value, work));
             }
             captured.add(Collections.unmodifiableMap(assignment));
         }

@@ -47,6 +47,7 @@ public final class ContextSetPatternRunner {
             checkNativeScalarAndSingletonBoundary();
             checkExactInputDomainFiltering();
             checkAnchoredClauseFiltering();
+            checkAnswerCaptureBudget();
             checkNativeConditionalCollision();
             checkConditionalCollisionCaptureBoundary();
             checkSourcedSetApplications();
@@ -1309,6 +1310,31 @@ public final class ContextSetPatternRunner {
             return;
         }
         throw new AssertionError("Anchored branch was not found");
+    }
+
+    private static void checkAnswerCaptureBudget() throws Exception {
+        User user = new User();
+        Mind mind = new Mind(user);
+        user.setCurrentMind(mind);
+        Object[] members = new Object[64];
+        java.util.Arrays.fill(members, "Marker");
+        org.kanger.interfaces.ITerm value = mind.getTerms().add(members);
+        List<Map<String, org.kanger.interfaces.ITerm>> rows =
+                java.util.Collections.singletonList(java.util.Collections.singletonMap("x", value));
+        Map<String, Integer> positions = java.util.Collections.singletonMap("x", 0);
+        IllegalStateException exhausted = new IllegalStateException("Answer capture work limit");
+        int[] remaining = {12};
+        try {
+            ContextProductionCapture.captureExactAnswerRows(rows, positions, () -> {
+                if (--remaining[0] < 0) throw exhausted;
+            });
+            throw new AssertionError("A single wide value must exhaust the work limit");
+        } catch (IllegalStateException expected) {
+            if (expected != exhausted) throw expected;
+        }
+        List<Map<Integer, SemanticTermSnapshot>> retry = ContextProductionCapture.captureExactAnswerRows(rows, positions, () -> {});
+        if (retry.size() != 1 || !retry.get(0).get(0).semanticallyEquals(SemanticTermSnapshot.capture(value)))
+            throw new AssertionError("Exhaustion must not change exact capture on retry");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

@@ -69,6 +69,11 @@ public final class SemanticTermSnapshot {
 
     public static SemanticTermSnapshot capture(ITerm value)
             throws Exception {
+        return capture(value, null);
+    }
+
+    static SemanticTermSnapshot capture(ITerm value, Runnable work) throws Exception {
+        if (work != null) work.run();
         if (!(value instanceof Term)) {
             throw new IllegalArgumentException(
                     "Semantic snapshot requires a Term");
@@ -85,7 +90,7 @@ public final class SemanticTermSnapshot {
                 byte[] blob = (byte[]) raw;
                 return new SemanticTermSnapshot(
                         term.getType(),
-                        term.getHash(),
+                        term.getHash(work),
                         blob == null
                                 ? null
                                 : Arrays.copyOf(blob, blob.length),
@@ -93,7 +98,7 @@ public final class SemanticTermSnapshot {
             case DATE:
                 return new SemanticTermSnapshot(
                         term.getType(),
-                        term.getHash(),
+                        term.getHash(work),
                         raw == null
                                 ? null
                                 : Long.valueOf(((Date) raw).getTime()),
@@ -101,11 +106,11 @@ public final class SemanticTermSnapshot {
             case SET:
                 return structured(
                         term,
-                        term.semanticMembers());
+                        term.semanticMembers(work), work);
             case INTERVAL:
                 return structured(
                         term,
-                        castMembers(raw));
+                        castMembers(raw), work);
             case TERM:
                 if (!(raw instanceof ITerm)) {
                     throw new IllegalStateException(
@@ -113,29 +118,29 @@ public final class SemanticTermSnapshot {
                 }
                 return new SemanticTermSnapshot(
                         term.getType(),
-                        term.getHash(),
+                        term.getHash(work),
                         null,
                         Collections.singletonList(
-                                capture((ITerm) raw)));
+                                capture((ITerm) raw, work)));
             default:
                 return new SemanticTermSnapshot(
                         term.getType(),
-                        term.getHash(),
+                        term.getHash(work),
                         raw,
                         null);
         }
     }
 
     private static SemanticTermSnapshot structured(
-            Term term, Collection<ITerm> values) throws Exception {
+            Term term, Collection<ITerm> values, Runnable work) throws Exception {
         List<SemanticTermSnapshot> members =
                 new ArrayList<SemanticTermSnapshot>();
         for (ITerm value : values) {
-            members.add(capture(value));
+            members.add(capture(value, work));
         }
         return new SemanticTermSnapshot(
                 term.getType(),
-                term.getHash(),
+                term.getHash(work),
                 null,
                 members);
     }
