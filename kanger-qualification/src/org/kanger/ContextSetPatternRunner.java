@@ -1291,7 +1291,7 @@ public final class ContextSetPatternRunner {
             Map<String, Integer> answerPositions = new HashMap<>();
             answerPositions.put("x", x);
             answerPositions.put("y", y);
-            ContextProductionCapture.ExactAnswerObservation observed = ContextProductionCapture.observeExactAnswers(
+            ContextProductionCapture.ExactAnswerObservation observed = ContextProductionCapture.observeLocalExactAnswers(
                     mind, "?$x $y source(x,y);", answerPositions, () -> {});
             if (!Boolean.TRUE.equals(observed.result)) throw new AssertionError("Native source query must return true");
             List<Map<Integer, SemanticTermSnapshot>> nativeRows = observed.rows;
@@ -1302,12 +1302,12 @@ public final class ContextSetPatternRunner {
             } catch (IllegalArgumentException expected) {
                 if (!expected.getMessage().contains("missing")) throw expected;
             }
-            ContextProductionCapture.ExactAnswerObservation absent = ContextProductionCapture.observeExactAnswers(
+            ContextProductionCapture.ExactAnswerObservation absent = ContextProductionCapture.observeLocalExactAnswers(
                     mind, "?$x $y missingSource(x,y);", answerPositions, () -> {});
             if (Boolean.TRUE.equals(absent.result) || !absent.rows.isEmpty() || nativeRows.size() != 2)
                 throw new AssertionError("An unsuccessful query must not consume or reuse prior answer rows");
             try {
-                ContextProductionCapture.observeExactAnswers(mind, "!source(Marker,Fresh);", answerPositions, () -> {});
+                ContextProductionCapture.observeLocalExactAnswers(mind, "!source(Marker,Fresh);", answerPositions, () -> {});
                 throw new AssertionError("A write must never enter the read observation path");
             } catch (IllegalArgumentException expected) {
                 if (!expected.getMessage().contains("read query")) throw expected;
@@ -1388,7 +1388,7 @@ public final class ContextSetPatternRunner {
                 new ContextProductionCapture.Clause.SetTarget(indexed, 0, marker),
                 new ContextProductionCapture.Clause.SetTarget(indexed, 1, marker));
         ContextProductionCapture.ExactAnswerObservation initial =
-                ContextProductionCapture.observeExactAnswers(mind, "?$x $y source(x,y);", positions, () -> {});
+                ContextProductionCapture.observeLocalExactAnswers(mind, "?$x $y source(x,y);", positions, () -> {});
         if (initial.rows.size() != 2
                 || ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
                         branch, owner, mind, indexed, 0, marker, initial.rows, () -> {}).size() != 1
@@ -1400,7 +1400,7 @@ public final class ContextSetPatternRunner {
             throw new AssertionError("Separate set matches cannot be combined from different source rows");
         if (!mind.compile("!source([Marker],Marker);")) throw new AssertionError("Positive target fixture");
         ContextProductionCapture.ExactAnswerObservation extended =
-                ContextProductionCapture.observeExactAnswers(mind, "?$x $y source(x,y);", positions, () -> {});
+                ContextProductionCapture.observeLocalExactAnswers(mind, "?$x $y source(x,y);", positions, () -> {});
         if (ContextProductionCapture.Clause.instantiateMatchingSetAssignments(
                 branch, owner, mind, both, extended.rows, () -> {}).size() != 1
                 || !Boolean.TRUE.equals(mind.query("?indexed([Marker],[Marker]);", null, false)))

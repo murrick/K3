@@ -30,15 +30,15 @@ public final class ContextProductionCapture implements AutoCloseable {
         }
     }
 
-    /** Observe one read query and detach only the true answer rows from that operation. */
-    static ExactAnswerObservation observeExactAnswers(Mind boundary, String query, Map<String, Integer> positions,
+    /** Observe only the true rows of one local canonical read, without federated continuation. */
+    static ExactAnswerObservation observeLocalExactAnswers(Mind boundary, String query, Map<String, Integer> positions,
             Runnable work) throws Exception {
         if (query == null || query.isEmpty() || query.charAt(0) != Enums.SUC)
             throw new IllegalArgumentException("A native read query is required");
         if (boundary.getUser().getCurrentMind() != boundary)
             throw new IllegalStateException("Current owning answer boundary required");
         work.run();
-        Boolean result = boundary.query(query, null, false);
+        Boolean result = boundary.queryCanonical(query, null, false);
         if (boundary.getUser().getCurrentMind() != boundary)
             throw new IllegalStateException("Answer query changed its owning boundary");
         return new ExactAnswerObservation(result, Boolean.TRUE.equals(result)

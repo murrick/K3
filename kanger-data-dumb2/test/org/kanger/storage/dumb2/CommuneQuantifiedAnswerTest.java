@@ -29,6 +29,24 @@ class CommuneQuantifiedAnswerTest {
         new CanonicalCommandProcessor().execute(new CommandParser().parse(
                 "ctx connect " + name + " trust own"), user);
     }
+    @Test void federatedAnswerRowsAreOutsideTheLocalCanonicalQuery() throws Exception {
+        create("Remote", "!source([Marker],Fresh);");
+        open("Source");
+        try {
+            assertTrue(mind.compile("!source(Other,Local);"));
+            data.connectContext("Remote");
+            assertEquals(Boolean.TRUE, mind.query("?$x $y source(x,y);", null, false));
+            assertEquals(2, mind.getValues().size());
+            assertEquals(Boolean.TRUE, mind.queryCanonical("?$x $y source(x,y);", null, false));
+            assertEquals(1, mind.getValues().size());
+            Map<String, org.kanger.interfaces.ITerm> row = mind.getValues().iterator().next();
+            assertEquals("Other", row.get("x").toString());
+            assertEquals("Local", row.get("y").toString());
+        } finally {
+            close();
+        }
+    }
+
     @Test void federatedSetConflictRequiresBothTargetsOnTheSameSourceRow() throws Exception {
         create("Negative", "!~indexed([Marker],[Marker]);");
         open("Source");
