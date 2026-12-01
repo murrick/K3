@@ -126,6 +126,47 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void initializedPinRowsDifferFromTheSamePhysicalRevision() throws Exception {
+        create("Remote", "!source([Marker],Fresh);");
+        open("Source");
+        try {
+            data.connectContext("Remote");
+            ContextConnection original = data.dmzTopology().get(0);
+            long sourceRevision = data.getRevision();
+            new CanonicalCommandProcessor().execute(
+                    new CommandParser().parse("ctx ask Remote !source(Marker,Fresh);"), user);
+            ContextConnection initialized = data.dmzTopology().get(0);
+            assertEquals(original.getTarget(), initialized.getTarget());
+            assertEquals(Collections.singletonList("!source(Marker,Fresh);"), initialized.getInitialization());
+
+            Mind layer = initialized.layer();
+            Mind child = Mind.ephemeralChild(layer);
+            try {
+                assertEquals(Boolean.TRUE, child.queryCanonical("?$x $y source(x,y);", null, false));
+                assertEquals(2, child.getValues().size());
+                Set<String> arguments = new HashSet<>();
+                for (Map<String, org.kanger.interfaces.ITerm> row : child.getValues()) {
+                    arguments.add(row.get("x").toString());
+                    assertEquals("Fresh", row.get("y").toString());
+                }
+                assertEquals(new HashSet<>(Arrays.asList("Marker", "[Marker]")), arguments);
+            } finally {
+                layer.discardEphemeral(child);
+            }
+            try (SnapshotMindRuntime snapshot = SnapshotMindRuntime.open(
+                    initialized.getTargetLocation(), initialized.getTarget(), "Remote")) {
+                Mind raw = snapshot.getMind();
+                assertEquals(Boolean.TRUE, raw.queryCanonical("?$x $y source(x,y);", null, false));
+                assertEquals(1, raw.getValues().size());
+                assertEquals("[Marker]", raw.getValues().iterator().next().get("x").toString());
+            }
+            assertEquals(sourceRevision, data.getRevision());
+            assertSame(initialized, data.dmzTopology().get(0));
+        } finally {
+            close();
+        }
+    }
+
     @Test void federatedSetConflictRequiresBothTargetsOnTheSameSourceRow() throws Exception {
         create("Negative", "!~indexed([Marker],[Marker]);");
         open("Source");
