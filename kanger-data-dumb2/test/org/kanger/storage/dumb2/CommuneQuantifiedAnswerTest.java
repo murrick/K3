@@ -273,28 +273,42 @@ class CommuneQuantifiedAnswerTest {
             positions.put(i == 0 ? "x" : "y", variable.getIndex() - producer.getVarIndex());
         }
         SemanticTermSnapshot marker = SemanticTermSnapshot.capture(mind.getTerms().add(new Object[]{"Marker"}));
-        Mind proposed = Mind.ephemeralChild(mind);
-        try {
-            assertTrue(proposed.compile("!source([Marker],Marker);", null, false));
-            try (ContextPendingProductionSnapshotSession pending = ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
-                List<ContextProductionCapture.Clause> candidates = pending.groundProposedSetArgument(
-                        producer.getId(), 0, "indexed", 0, marker, "?$x $y source(x,y);", positions, () -> {});
-                assertEquals(2, candidates.size());
-                ContextProductionCapture.ExactAnswerObservation negative = pending.observeDirectMemberAnswers(
-                        pin, "?$x $y ~indexed(x,y);", positions, () -> {});
-                assertEquals(Boolean.TRUE, negative.result);
-                assertEquals(1, negative.rows.size());
-                Map<Integer, SemanticTermSnapshot> opposed = negative.rows.get(0);
-                assertEquals(1, candidates.stream().flatMap(clause -> clause.literals.stream())
-                        .filter(atom -> atom.positive && "indexed".equals(atom.predicate)
+        SemanticTermSnapshot scalar = SemanticTermSnapshot.capture(mind.getTerms().add("Marker"));
+        for (boolean append : new boolean[]{false, true}) {
+            Mind proposed = Mind.ephemeralChild(mind);
+            try {
+                if (append) assertTrue(proposed.compile("!source([Marker],Marker);", null, false));
+                try (ContextPendingProductionSnapshotSession pending =
+                             ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
+                    List<ContextProductionCapture.Clause> candidates = pending.groundProposedSetArgument(
+                            producer.getId(), 0, "indexed", 0, marker, "?$x $y source(x,y);", positions, () -> {});
+                    assertEquals(append ? 2 : 1, candidates.size());
+                    ContextProductionCapture.ExactAnswerObservation negative = pending.observeDirectMemberAnswers(
+                            pin, "?$x $y ~indexed(x,y);", positions, () -> {});
+                    assertEquals(Boolean.TRUE, negative.result);
+                    assertEquals(1, negative.rows.size());
+                    Map<Integer, SemanticTermSnapshot> opposed = negative.rows.get(0);
+                    List<ContextProductionCapture.Clause> witnesses = new ArrayList<>();
+                    for (ContextProductionCapture.Clause clause : candidates) {
+                        if (clause.literals.stream().anyMatch(atom -> atom.positive && "indexed".equals(atom.predicate)
                                 && atom.arguments.get(0).value.semanticallyEquals(opposed.get(positions.get("x")))
-                                && atom.arguments.get(1).value.semanticallyEquals(opposed.get(positions.get("y"))))
-                        .count());
+                                && atom.arguments.get(1).value.semanticallyEquals(opposed.get(positions.get("y"))))) {
+                            witnesses.add(clause);
+                        }
+                    }
+                    assertEquals(append ? 1 : 0, witnesses.size());
+                    if (append) {
+                        assertTrue(witnesses.get(0).literals.stream().anyMatch(atom -> "source".equals(atom.predicate)
+                                && atom.arguments.get(0).value.semanticallyEquals(marker)
+                                && atom.arguments.get(1).value.semanticallyEquals(scalar)));
+                    }
+                }
+            } finally {
+                mind.discardEphemeral(proposed);
             }
-        } finally {
-            mind.discardEphemeral(proposed);
+            assertEquals(revision, data.getRevision());
+            assertSame(pin, data.dmzTopology().get(0));
         }
-        assertEquals(revision, data.getRevision());
     }
 
     @Test void sameConstructorContributionDoesNotCollapseFederatedWriteDecisions() throws Exception {
