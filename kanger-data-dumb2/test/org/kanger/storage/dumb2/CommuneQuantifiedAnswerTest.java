@@ -137,20 +137,24 @@ class CommuneQuantifiedAnswerTest {
             positions.put("x", 0);
             positions.put("y", 1);
             String query = "?$x $y source(x,y);";
+            ContextProductionSnapshotSession.MemberAnswers earlier;
             try (ContextProductionSnapshotSession before = ContextProductionSnapshotSession.open(data, mind, 100)) {
-                assertEquals(1, before.observeMemberAnswers(original, query, positions, () -> {}).rows.size());
+                earlier = before.observeMemberAnswers(original, query, positions, () -> {});
+                assertEquals(1, before.requireMemberAnswers(earlier).rows.size());
                 new CanonicalCommandProcessor().execute(
                         new CommandParser().parse("ctx ask Remote !source(Marker,Fresh);"), user);
                 assertThrows(IllegalStateException.class,
                         () -> before.observeMemberAnswers(original, query, positions, () -> {}));
+                assertThrows(IllegalStateException.class, () -> before.requireMemberAnswers(earlier));
             }
             ContextConnection initialized = data.dmzTopology().get(0);
             assertEquals(original.getTarget(), initialized.getTarget());
             assertEquals(Collections.singletonList("!source(Marker,Fresh);"), initialized.getInitialization());
 
             try (ContextProductionSnapshotSession after = ContextProductionSnapshotSession.open(data, mind, 100)) {
-                ContextProductionCapture.ExactAnswerObservation answers =
-                        after.observeMemberAnswers(initialized, query, positions, () -> {});
+                ContextProductionCapture.ExactAnswerObservation answers = after.requireMemberAnswers(
+                        after.observeMemberAnswers(initialized, query, positions, () -> {}));
+                assertThrows(IllegalStateException.class, () -> after.requireMemberAnswers(earlier));
                 assertEquals(Boolean.TRUE, answers.result);
                 assertEquals(2, answers.rows.size());
                 assertNotEquals(answers.rows.get(0).get(0).getType(), answers.rows.get(1).get(0).getType());

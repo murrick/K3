@@ -81,20 +81,44 @@ final class ContextProductionSnapshotSession implements AutoCloseable {
         }
     }
     Inventory inventory() throws Exception { synchronized(provider) { requireCurrent(); return inventory; } }
-    ContextProductionCapture.ExactAnswerObservation observeMemberAnswers(ContextConnection pin, String query,
+    static final class MemberAnswers {
+        private final ContextProductionSnapshotSession owner;
+        private final ContextConnection pin;
+        private final ContextProductionCapture.ExactAnswerObservation answers;
+
+        private MemberAnswers(ContextProductionSnapshotSession owner, ContextConnection pin,
+                ContextProductionCapture.ExactAnswerObservation answers) {
+            this.owner = owner;
+            this.pin = pin;
+            this.answers = answers;
+        }
+    }
+
+    MemberAnswers observeMemberAnswers(ContextConnection pin, String query,
             Map<String, Integer> positions, Runnable work) throws Exception {
         synchronized (provider) {
-            requireCurrent();
-            if (topology.stream().noneMatch(connection -> connection == pin)
-                    || provider.dmzTopology().stream().noneMatch(connection -> connection == pin))
-                throw new IllegalStateException("Exact connected member required for answer observation");
+            requireCurrentMember(pin);
             ContextProductionCapture.ExactAnswerObservation answers =
                     ContextProductionCapture.observeLocalExactAnswers(pin.layer(), query, positions, work);
-            requireCurrent();
-            if (provider.dmzTopology().stream().noneMatch(connection -> connection == pin))
-                throw new IllegalStateException("Connected member changed during answer observation");
-            return answers;
+            requireCurrentMember(pin);
+            return new MemberAnswers(this, pin, answers);
         }
+    }
+
+    ContextProductionCapture.ExactAnswerObservation requireMemberAnswers(MemberAnswers observed) throws Exception {
+        synchronized (provider) {
+            if (observed == null || observed.owner != this)
+                throw new IllegalStateException("Answer observation belongs to a different snapshot session");
+            requireCurrentMember(observed.pin);
+            return observed.answers;
+        }
+    }
+
+    private void requireCurrentMember(ContextConnection pin) throws Exception {
+        requireCurrent();
+        if (topology.stream().noneMatch(connection -> connection == pin)
+                || provider.dmzTopology().stream().noneMatch(connection -> connection == pin))
+            throw new IllegalStateException("Exact connected member required for answer observation");
     }
 
     Binding bind(int maximumWork,int maximumEvents) throws Exception {
