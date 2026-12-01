@@ -99,6 +99,18 @@ final class ContextPendingProductionSnapshotSession implements AutoCloseable {
         }
     }
 
+    List<ContextProductionCapture.Clause> groundProposedSetArgument(long ruleNumber, int branchIndex, String predicate,
+            int argumentIndex, SemanticTermSnapshot target, String query, Map<String, Integer> positions,
+            Runnable work) throws Exception {
+        synchronized (provider) {
+            ContextProductionCapture.ExactAnswerObservation observed = observeProposedAnswers(query, positions, work);
+            List<ContextProductionCapture.Clause> clauses = ContextProductionCapture.groundObservedSetArgument(
+                    child, ruleNumber, branchIndex, predicate, argumentIndex, target, observed, work);
+            requireCurrent();
+            return clauses;
+        }
+    }
+
     ContextProductionCapture.ExactAnswerObservation observeDirectMemberAnswers(ContextConnection pin, String query,
             Map<String, Integer> positions, Runnable work) throws Exception {
         synchronized (provider) {

@@ -130,6 +130,12 @@ class CommuneQuantifiedAnswerTest {
         create("Remote", "!source([Marker],Fresh);");
         open("Source");
         try {
+            assertTrue(mind.compile("!@x pendingOnly(x)->pendingFlat([x,x]);"));
+            org.kanger.units.Rule producer = (org.kanger.units.Rule) mind.getRules().iterator().next();
+            org.kanger.units.Domain premise = producer.getTree().get(0).stream()
+                    .filter(literal -> literal.getArguments().get(0).getType() == org.kanger.enums.ArgumentType.TVARIABLE).findFirst().orElseThrow(AssertionError::new);
+            org.kanger.units.TVariable variable = (org.kanger.units.TVariable) premise.getArguments().get(0).getObject(mind);
+            int position = variable.getIndex() - producer.getVarIndex();
             data.connectContext("Remote");
             ContextConnection original = data.dmzTopology().get(0);
             long sourceRevision = data.getRevision();
@@ -182,12 +188,22 @@ class CommuneQuantifiedAnswerTest {
                 try (ContextPendingProductionSnapshotSession pending =
                              ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
                     String proposedQuery = "?$x pendingOnly(x);";
-                    Map<String, Integer> proposedPositions = Collections.singletonMap("x", 0);
+                    Map<String, Integer> proposedPositions = Collections.singletonMap("x", position);
                     ContextProductionCapture.ExactAnswerObservation staged =
                             pending.observeProposedAnswers(proposedQuery, proposedPositions, () -> {});
                     assertEquals(Boolean.TRUE, staged.result);
                     assertEquals(1, staged.rows.size());
-                    assertEquals(org.kanger.enums.DataType.SET, staged.rows.get(0).get(0).getType());
+                    assertEquals(org.kanger.enums.DataType.SET, staged.rows.get(0).get(position).getType());
+                    SemanticTermSnapshot target = SemanticTermSnapshot.capture(
+                            proposed.getTerms().add(new Object[]{"Marker", "Marker"}));
+                    List<ContextProductionCapture.Clause> grounded = pending.groundProposedSetArgument(
+                            producer.getId(), 0, "pendingFlat", 0, target, proposedQuery, proposedPositions, () -> {});
+                    assertEquals(1, grounded.size());
+                    assertTrue(grounded.get(0).literals.stream().anyMatch(atom ->
+                            "pendingOnly".equals(atom.predicate) && atom.arguments.get(0).value.getType()
+                                    == org.kanger.enums.DataType.SET));
+                    assertTrue(grounded.get(0).literals.stream().anyMatch(atom ->
+                            "pendingFlat".equals(atom.predicate) && atom.arguments.get(0).value.semanticallyEquals(target)));
                     try (ContextSnapshot published = ContextSnapshot.open(directory.resolve("Source"))) {
                         assertEquals(sourceRevision, published.getRevision());
                     }

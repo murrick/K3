@@ -66,6 +66,28 @@ public final class ContextProductionCapture implements AutoCloseable {
         }
     }
 
+    /** Diagnostic grounding of one original branch using exact rows supplied by its caller. */
+    public static List<Clause> groundObservedSetArgument(Mind mind, long ruleNumber, int branchIndex,
+            String predicate, int argumentIndex, SemanticTermSnapshot target, ExactAnswerObservation observed,
+            Runnable work) throws Exception {
+        IRule actual = mind.getRules().get(ruleNumber);
+        if (!(actual instanceof Rule) || actual.isDeleted(mind) || actual.isQuery()
+                || mind.getRules().isGenerated(actual))
+            throw new IllegalArgumentException("Expected a live original rule for set grounding");
+        Rule owner = (Rule) actual;
+        List<Domain> branch = owner.getTree().get(branchIndex);
+        Domain selected = null;
+        for (Domain literal : branch) {
+            work.run();
+            if (!predicate.equals(literal.getPredicate(mind).getName(mind))) continue;
+            if (selected != null) throw new IllegalArgumentException("Set grounding requires a unique selected literal");
+            selected = literal;
+        }
+        if (selected == null) throw new IllegalArgumentException("Selected set literal was not found");
+        return Clause.instantiateMatchingSetAssignments(
+                branch, owner, mind, selected, argumentIndex, target, observed.rows, work);
+    }
+
     /** Copy native answer rows into a detached, exact rule-relative assignment domain. */
     static List<Map<Integer, SemanticTermSnapshot>> captureExactAnswerRows(
             Iterable<Map<String, ITerm>> rows, Map<String, Integer> positions, Runnable work) throws Exception {
