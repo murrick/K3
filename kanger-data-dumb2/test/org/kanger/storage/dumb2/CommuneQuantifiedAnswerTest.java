@@ -257,11 +257,49 @@ class CommuneQuantifiedAnswerTest {
                 } finally {
                     mind.discardEphemeral(proposed);
                 }
-                assertOnlyDictionaryMayChange(revision, data.getRevision());
+                assertOnlyDictionaryMayChange(directory.resolve("Source"), revision, data.getRevision());
             }
             assertNotEquals(Boolean.TRUE, mind.query("?allowed([Marker,Fresh]);", null, false));
         } finally {
             close();
+        }
+    }
+
+    @Test void compareStructuredProposalSettlementWithAndWithoutObservation() throws Exception {
+        Mind values = new Mind(new User());
+        SemanticTermSnapshot target = SemanticTermSnapshot.capture(values.getTerms().add(new Object[]{"Marker", "Marker"}));
+        Long controlAdvance = null;
+        for (boolean observe : new boolean[]{false, true}) {
+            String storage = observe ? "Observed" : "Control";
+            open(storage);
+            try {
+                assertTrue(mind.compile("!@x source(x), allowed([x,Fresh])->indexed([x,x]);"));
+                long producer = ((org.kanger.interfaces.IRule) mind.getRules().iterator().next()).getId();
+                assertTrue(mind.compile("!source([Marker]); !allowed([Marker,Other]);"));
+                long revision = data.getRevision();
+                Mind proposed = Mind.ephemeralChild(mind);
+                try {
+                    assertTrue(proposed.compile("!allowed([Marker,Fresh]);", null, false));
+                    if (observe) {
+                        try (ContextPendingProductionSnapshotSession pending =
+                                     ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
+                            assertEquals(1, pending.groundProposedSetArgument(
+                                    producer, 0, "indexed", 0, target, () -> {}).size());
+                        }
+                    }
+                    assertEquals(revision, data.getRevision());
+                } finally {
+                    mind.discardEphemeral(proposed);
+                }
+                long settled = data.getRevision();
+                assertOnlyDictionaryMayChange(directory.resolve(storage), revision, settled);
+                long advance = settled - revision;
+                if (observe) assertEquals(controlAdvance.longValue(), advance);
+                else controlAdvance = advance;
+                assertNotEquals(Boolean.TRUE, mind.query("?allowed([Marker,Fresh]);", null, false));
+            } finally {
+                close();
+            }
         }
     }
 
@@ -533,13 +571,12 @@ class CommuneQuantifiedAnswerTest {
         } finally {
             mind.release(proposed);
         }
-        assertOnlyDictionaryMayChange(revision, data.getRevision());
+        assertOnlyDictionaryMayChange(directory.resolve("Source"), revision, data.getRevision());
         assertTrue(data.dmzTopology().isEmpty());
         assertNotEquals(Boolean.TRUE, mind.query("?trigger(Marker);", null, false));
     }
 
-    private void assertOnlyDictionaryMayChange(long before, long after) throws Exception {
-        Path source = directory.resolve("Source");
+    private void assertOnlyDictionaryMayChange(Path source, long before, long after) throws Exception {
         Path previous = ContextStore.generationPath(source, before);
         Path current = ContextStore.generationPath(source, after);
         assertArrayEquals(RevisionManifestStore.read(previous).getDependencyDigest(),
