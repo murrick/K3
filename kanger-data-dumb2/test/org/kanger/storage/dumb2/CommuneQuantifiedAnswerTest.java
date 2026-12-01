@@ -140,12 +140,18 @@ class CommuneQuantifiedAnswerTest {
             ContextProductionSnapshotSession.MemberAnswers earlier;
             try (ContextProductionSnapshotSession before = ContextProductionSnapshotSession.open(data, mind, 100)) {
                 earlier = before.observeMemberAnswers(original, query, positions, () -> {});
-                assertEquals(1, before.requireMemberAnswers(earlier).rows.size());
+                assertEquals(1, before.requireMemberAnswers(earlier, original, query, positions).rows.size());
+                assertThrows(IllegalStateException.class, () -> before.requireMemberAnswers(
+                        earlier, original, "?$x $y missingSource(x,y);", positions));
+                Map<String, Integer> swapped = new HashMap<>(positions);
+                swapped.put("x", 1);
+                swapped.put("y", 0);
+                assertThrows(IllegalStateException.class, () -> before.requireMemberAnswers(earlier, original, query, swapped));
                 new CanonicalCommandProcessor().execute(
                         new CommandParser().parse("ctx ask Remote !source(Marker,Fresh);"), user);
                 assertThrows(IllegalStateException.class,
                         () -> before.observeMemberAnswers(original, query, positions, () -> {}));
-                assertThrows(IllegalStateException.class, () -> before.requireMemberAnswers(earlier));
+                assertThrows(IllegalStateException.class, () -> before.requireMemberAnswers(earlier, original, query, positions));
             }
             ContextConnection initialized = data.dmzTopology().get(0);
             assertEquals(original.getTarget(), initialized.getTarget());
@@ -153,8 +159,8 @@ class CommuneQuantifiedAnswerTest {
 
             try (ContextProductionSnapshotSession after = ContextProductionSnapshotSession.open(data, mind, 100)) {
                 ContextProductionCapture.ExactAnswerObservation answers = after.requireMemberAnswers(
-                        after.observeMemberAnswers(initialized, query, positions, () -> {}));
-                assertThrows(IllegalStateException.class, () -> after.requireMemberAnswers(earlier));
+                        after.observeMemberAnswers(initialized, query, positions, () -> {}), initialized, query, positions);
+                assertThrows(IllegalStateException.class, () -> after.requireMemberAnswers(earlier, initialized, query, positions));
                 assertEquals(Boolean.TRUE, answers.result);
                 assertEquals(2, answers.rows.size());
                 assertNotEquals(answers.rows.get(0).get(0).getType(), answers.rows.get(1).get(0).getType());

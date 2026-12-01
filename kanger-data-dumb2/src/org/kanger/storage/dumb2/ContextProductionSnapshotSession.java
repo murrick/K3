@@ -84,12 +84,16 @@ final class ContextProductionSnapshotSession implements AutoCloseable {
     static final class MemberAnswers {
         private final ContextProductionSnapshotSession owner;
         private final ContextConnection pin;
+        private final String query;
+        private final Map<String, Integer> positions;
         private final ContextProductionCapture.ExactAnswerObservation answers;
 
         private MemberAnswers(ContextProductionSnapshotSession owner, ContextConnection pin,
-                ContextProductionCapture.ExactAnswerObservation answers) {
+                String query, Map<String, Integer> positions, ContextProductionCapture.ExactAnswerObservation answers) {
             this.owner = owner;
             this.pin = pin;
+            this.query = query;
+            this.positions = positions;
             this.answers = answers;
         }
     }
@@ -98,18 +102,22 @@ final class ContextProductionSnapshotSession implements AutoCloseable {
             Map<String, Integer> positions, Runnable work) throws Exception {
         synchronized (provider) {
             requireCurrentMember(pin);
+            Map<String, Integer> projection = Collections.unmodifiableMap(new LinkedHashMap<>(positions));
             ContextProductionCapture.ExactAnswerObservation answers =
-                    ContextProductionCapture.observeLocalExactAnswers(pin.layer(), query, positions, work);
+                    ContextProductionCapture.observeLocalExactAnswers(pin.layer(), query, projection, work);
             requireCurrentMember(pin);
-            return new MemberAnswers(this, pin, answers);
+            return new MemberAnswers(this, pin, query, projection, answers);
         }
     }
 
-    ContextProductionCapture.ExactAnswerObservation requireMemberAnswers(MemberAnswers observed) throws Exception {
+    ContextProductionCapture.ExactAnswerObservation requireMemberAnswers(MemberAnswers observed,
+            ContextConnection pin, String query, Map<String, Integer> positions) throws Exception {
         synchronized (provider) {
             if (observed == null || observed.owner != this)
                 throw new IllegalStateException("Answer observation belongs to a different snapshot session");
-            requireCurrentMember(observed.pin);
+            if (observed.pin != pin || !Objects.equals(observed.query, query) || !observed.positions.equals(positions))
+                throw new IllegalStateException("Answer observation does not match the requested member query and projection");
+            requireCurrentMember(pin);
             return observed.answers;
         }
     }
