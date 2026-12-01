@@ -88,6 +88,17 @@ final class ContextPendingProductionSnapshotSession implements AutoCloseable {
                 if(!old.fingerprint.equals(ContextProductionInventory.inspect(c.layer(),old.context,old.revision,false,c.getInitialization(),old.rows.size()).fingerprint)) throw new IllegalStateException("Pending initialized foreign inventory changed");}
         }
     }
+    ContextProductionCapture.ExactAnswerObservation observeProposedAnswers(String query,
+            Map<String, Integer> positions, Runnable work) throws Exception {
+        synchronized (provider) {
+            requireCurrent();
+            ContextProductionCapture.ExactAnswerObservation answers =
+                    ContextProductionCapture.observePendingExactAnswers(parent, child, query, positions, work);
+            requireCurrent();
+            return answers;
+        }
+    }
+
     ContextProductionCapture.ExactAnswerObservation observeDirectMemberAnswers(ContextConnection pin, String query,
             Map<String, Integer> positions, Runnable work) throws Exception {
         synchronized (provider) {

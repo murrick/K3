@@ -33,15 +33,31 @@ public final class ContextProductionCapture implements AutoCloseable {
     /** Observe only the true rows of one local canonical read, without federated continuation. */
     public static ExactAnswerObservation observeLocalExactAnswers(Mind boundary, String query, Map<String, Integer> positions,
             Runnable work) throws Exception {
-        if (query == null || query.isEmpty() || query.charAt(0) != Enums.SUC)
-            throw new IllegalArgumentException("A native read query is required");
         if (boundary.getUser().getCurrentMind() != boundary)
             throw new IllegalStateException("Current owning answer boundary required");
+        return observeExactAnswers(boundary, boundary, query, positions, work);
+    }
+
+    /** Observe one live proposed child without publishing its staged rules or query state. */
+    public static ExactAnswerObservation observePendingExactAnswers(Mind parent, Mind proposed, String query,
+            Map<String, Integer> positions, Runnable work) throws Exception {
+        Mind retained = parent.requirePendingValidationChild(proposed);
+        org.kanger.interfaces.IMind active = parent.getUser().getCurrentMind();
+        ExactAnswerObservation observed = observeExactAnswers(proposed, active, query, positions, work);
+        if (parent.requirePendingValidationChild(proposed) != retained)
+            throw new IllegalStateException("Pending answer ownership scope changed");
+        return observed;
+    }
+
+    private static ExactAnswerObservation observeExactAnswers(Mind boundary, org.kanger.interfaces.IMind active,
+            String query, Map<String, Integer> positions, Runnable work) throws Exception {
+        if (query == null || query.isEmpty() || query.charAt(0) != Enums.SUC)
+            throw new IllegalArgumentException("A native read query is required");
         work.run();
         Mind child = Mind.ephemeralChild(boundary);
         try {
             Boolean result = child.queryCanonical(query, null, false);
-            if (boundary.getUser().getCurrentMind() != boundary)
+            if (boundary.getUser().getCurrentMind() != active)
                 throw new IllegalStateException("Answer query changed its owning boundary");
             return new ExactAnswerObservation(result, Boolean.TRUE.equals(result)
                     ? captureExactAnswerRows(child.getValues(), positions, work) : Collections.emptyList());

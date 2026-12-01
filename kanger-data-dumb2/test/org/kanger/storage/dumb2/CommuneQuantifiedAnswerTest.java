@@ -178,9 +178,19 @@ class CommuneQuantifiedAnswerTest {
             assertSame(initialized, data.dmzTopology().get(0));
             Mind proposed = Mind.ephemeralChild(mind);
             try {
-                assertTrue(proposed.compile("!pendingOnly(Marker);", null, false));
+                assertTrue(proposed.compile("!pendingOnly([Marker]);", null, false));
                 try (ContextPendingProductionSnapshotSession pending =
                              ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
+                    String proposedQuery = "?$x pendingOnly(x);";
+                    Map<String, Integer> proposedPositions = Collections.singletonMap("x", 0);
+                    ContextProductionCapture.ExactAnswerObservation staged =
+                            pending.observeProposedAnswers(proposedQuery, proposedPositions, () -> {});
+                    assertEquals(Boolean.TRUE, staged.result);
+                    assertEquals(1, staged.rows.size());
+                    assertEquals(org.kanger.enums.DataType.SET, staged.rows.get(0).get(0).getType());
+                    try (ContextSnapshot published = ContextSnapshot.open(directory.resolve("Source"))) {
+                        assertEquals(sourceRevision, published.getRevision());
+                    }
                     ContextProductionCapture.ExactAnswerObservation answers =
                             pending.observeDirectMemberAnswers(initialized, query, positions, () -> {});
                     assertEquals(Boolean.TRUE, answers.result);
@@ -192,11 +202,13 @@ class CommuneQuantifiedAnswerTest {
                     assertEquals(sourceRevision, data.getRevision());
                     assertThrows(IllegalStateException.class,
                             () -> pending.observeDirectMemberAnswers(initialized, query, positions, () -> {}));
+                    assertThrows(IllegalStateException.class,
+                            () -> pending.observeProposedAnswers(proposedQuery, proposedPositions, () -> {}));
                 }
             } finally {
                 mind.discardEphemeral(proposed);
             }
-            assertNotEquals(Boolean.TRUE, mind.query("?pendingOnly(Marker);", null, false));
+            assertNotEquals(Boolean.TRUE, mind.query("?pendingOnly([Marker]);", null, false));
         } finally {
             close();
         }
