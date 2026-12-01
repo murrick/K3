@@ -66,10 +66,9 @@ public final class ContextProductionCapture implements AutoCloseable {
         }
     }
 
-    /** Diagnostic grounding of one original branch using exact rows supplied by its caller. */
-    public static List<Clause> groundObservedSetArgument(Mind mind, long ruleNumber, int branchIndex,
-            String predicate, int argumentIndex, SemanticTermSnapshot target, ExactAnswerObservation observed,
-            Runnable work) throws Exception {
+    /** Ground a positive set head using an isolated query built from its actual sole premise. */
+    public static List<Clause> groundPendingSetArgument(Mind parent, Mind mind, long ruleNumber, int branchIndex,
+            String predicate, int argumentIndex, SemanticTermSnapshot target, Runnable work) throws Exception {
         IRule actual = mind.getRules().get(ruleNumber);
         if (!(actual instanceof Rule) || actual.isDeleted(mind) || actual.isQuery()
                 || mind.getRules().isGenerated(actual))
@@ -83,7 +82,28 @@ public final class ContextProductionCapture implements AutoCloseable {
             if (selected != null) throw new IllegalArgumentException("Set grounding requires a unique selected literal");
             selected = literal;
         }
-        if (selected == null) throw new IllegalArgumentException("Selected set literal was not found");
+        if (selected == null || !selected.isAntc() || branch.size() != 2)
+            throw new IllegalArgumentException("Positive set head and one ordinary premise required");
+        Domain premise = branch.get(0) == selected ? branch.get(1) : branch.get(0);
+        String premiseName = premise.getPredicate(mind).getName(mind);
+        if (premise.isAntc() || premise.isSystem(mind) || premise.isCalculated(mind)
+                || !premiseName.matches("[a-zA-Z_][a-zA-Z_0-9]*"))
+            throw new IllegalArgumentException("Ordinary positive premise required");
+        Map<String, Integer> positions = new LinkedHashMap<>();
+        List<String> arguments = new ArrayList<>();
+        for (IArgument argument : premise.getArguments()) {
+            work.run();
+            if (argument.getType() != ArgumentType.TVARIABLE)
+                throw new IllegalArgumentException("Variable-only set grounding premise required");
+            int position = ContextSetPattern.variablePosition(argument, owner, mind);
+            String name = "v" + position;
+            positions.put(name, position);
+            arguments.add(name);
+        }
+        if (arguments.isEmpty()) throw new IllegalArgumentException("Nonempty set grounding premise required");
+        String query = "?$" + String.join(" $", positions.keySet()) + " "
+                + premiseName + "(" + String.join(",", arguments) + ");";
+        ExactAnswerObservation observed = observePendingExactAnswers(parent, mind, query, positions, work);
         return Clause.instantiateMatchingSetAssignments(
                 branch, owner, mind, selected, argumentIndex, target, observed.rows, work);
     }

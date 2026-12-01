@@ -197,7 +197,7 @@ class CommuneQuantifiedAnswerTest {
                     SemanticTermSnapshot target = SemanticTermSnapshot.capture(
                             proposed.getTerms().add(new Object[]{"Marker", "Marker"}));
                     List<ContextProductionCapture.Clause> grounded = pending.groundProposedSetArgument(
-                            producer.getId(), 0, "pendingFlat", 0, target, proposedQuery, proposedPositions, () -> {});
+                            producer.getId(), 0, "pendingFlat", 0, target, () -> {});
                     assertEquals(1, grounded.size());
                     assertTrue(grounded.get(0).literals.stream().anyMatch(atom ->
                             "pendingOnly".equals(atom.predicate) && atom.arguments.get(0).value.getType()
@@ -277,11 +277,16 @@ class CommuneQuantifiedAnswerTest {
         for (boolean append : new boolean[]{false, true}) {
             Mind proposed = Mind.ephemeralChild(mind);
             try {
-                if (append) assertTrue(proposed.compile("!source([Marker],Marker);", null, false));
+                assertTrue(proposed.compile(append ? "!source([Marker],Marker);" : "!decoy([Marker],Marker);",
+                        null, false));
                 try (ContextPendingProductionSnapshotSession pending =
                              ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
+                    if (!append) {
+                        assertEquals(1, pending.observeProposedAnswers(
+                                "?$x $y decoy(x,y);", positions, () -> {}).rows.size());
+                    }
                     List<ContextProductionCapture.Clause> candidates = pending.groundProposedSetArgument(
-                            producer.getId(), 0, "indexed", 0, marker, "?$x $y source(x,y);", positions, () -> {});
+                            producer.getId(), 0, "indexed", 0, marker, () -> {});
                     assertEquals(append ? 2 : 1, candidates.size());
                     ContextProductionCapture.ExactAnswerObservation negative = pending.observeDirectMemberAnswers(
                             pin, "?$x $y ~indexed(x,y);", positions, () -> {});
