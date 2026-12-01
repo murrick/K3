@@ -35,28 +35,38 @@ public final class ContextProductionCapture implements AutoCloseable {
             Runnable work) throws Exception {
         if (boundary.getUser().getCurrentMind() != boundary)
             throw new IllegalStateException("Current owning answer boundary required");
-        return observeExactAnswers(boundary, boundary, query, positions, work);
+        return observeExactAnswers(boundary, boundary, query, positions, Collections.emptyList(), work);
     }
 
     /** Observe one live proposed child without publishing its staged rules or query state. */
     public static ExactAnswerObservation observePendingExactAnswers(Mind parent, Mind proposed, String query,
             Map<String, Integer> positions, Runnable work) throws Exception {
+        return observePendingExactAnswers(parent, proposed, query, positions, Collections.emptyList(), work);
+    }
+
+    private static ExactAnswerObservation observePendingExactAnswers(Mind parent, Mind proposed, String query,
+            Map<String, Integer> positions, List<SemanticTermSnapshot> parameters, Runnable work) throws Exception {
         Mind retained = parent.requirePendingValidationChild(proposed);
         org.kanger.interfaces.IMind active = parent.getUser().getCurrentMind();
-        ExactAnswerObservation observed = observeExactAnswers(proposed, active, query, positions, work);
+        ExactAnswerObservation observed = observeExactAnswers(proposed, active, query, positions, parameters, work);
         if (parent.requirePendingValidationChild(proposed) != retained)
             throw new IllegalStateException("Pending answer ownership scope changed");
         return observed;
     }
 
     private static ExactAnswerObservation observeExactAnswers(Mind boundary, org.kanger.interfaces.IMind active,
-            String query, Map<String, Integer> positions, Runnable work) throws Exception {
+            String query, Map<String, Integer> positions, List<SemanticTermSnapshot> parameters, Runnable work) throws Exception {
         if (query == null || query.isEmpty() || query.charAt(0) != Enums.SUC)
             throw new IllegalArgumentException("A native read query is required");
         work.run();
         Mind child = Mind.ephemeralChild(boundary);
         try {
-            Boolean result = child.queryCanonical(query, null, false);
+            Queue<ITerm> arguments = new LinkedList<>();
+            for (SemanticTermSnapshot parameter : parameters) {
+                work.run();
+                arguments.add(child.getTerms().projectSemantic(parameter.materialize()));
+            }
+            Boolean result = child.queryCanonical(query, arguments, false);
             if (boundary.getUser().getCurrentMind() != active)
                 throw new IllegalStateException("Answer query changed its owning boundary");
             return new ExactAnswerObservation(result, Boolean.TRUE.equals(result)
@@ -86,6 +96,7 @@ public final class ContextProductionCapture implements AutoCloseable {
             throw new IllegalArgumentException("Positive set head and bounded ordinary premises required");
         Map<String, Integer> positions = new LinkedHashMap<>();
         List<String> premises = new ArrayList<>();
+        List<SemanticTermSnapshot> parameters = new ArrayList<>();
         for (Domain premise : branch) {
             work.run();
             if (premise == selected) continue;
@@ -96,18 +107,24 @@ public final class ContextProductionCapture implements AutoCloseable {
             List<String> arguments = new ArrayList<>();
             for (IArgument argument : premise.getArguments()) {
                 work.run();
-                if (argument.getType() != ArgumentType.TVARIABLE)
-                    throw new IllegalArgumentException("Variable-only set grounding premise required");
-                int position = ContextSetPattern.variablePosition(argument, owner, mind);
-                String variable = "v" + position;
-                positions.put(variable, position);
-                arguments.add(variable);
+                if (argument.getType() == ArgumentType.TERM) {
+                    parameters.add(SemanticTermSnapshot.capture(argument.getValue(mind), work));
+                    arguments.add("?");
+                } else if (argument.getType() == ArgumentType.TVARIABLE) {
+                    int position = ContextSetPattern.variablePosition(argument, owner, mind);
+                    String variable = "v" + position;
+                    positions.put(variable, position);
+                    arguments.add(variable);
+                } else {
+                    throw new IllegalArgumentException("Only variables and exact constants are supported in set grounding premises");
+                }
             }
             if (arguments.isEmpty()) throw new IllegalArgumentException("Nonempty set grounding premise required");
             premises.add(name + "(" + String.join(",", arguments) + ")");
         }
+        if (positions.isEmpty()) throw new IllegalArgumentException("Variable binding required for set grounding");
         String query = "?$" + String.join(" $", positions.keySet()) + " " + String.join(",", premises) + ";";
-        ExactAnswerObservation observed = observePendingExactAnswers(parent, mind, query, positions, work);
+        ExactAnswerObservation observed = observePendingExactAnswers(parent, mind, query, positions, parameters, work);
         return Clause.instantiateMatchingSetAssignments(
                 branch, owner, mind, selected, argumentIndex, target, observed.rows, work);
     }

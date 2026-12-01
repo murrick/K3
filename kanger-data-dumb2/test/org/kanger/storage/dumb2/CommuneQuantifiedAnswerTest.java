@@ -233,15 +233,15 @@ class CommuneQuantifiedAnswerTest {
     @Test void pendingSetGroundingJoinsAllOriginalPremisesOnExactValues() throws Exception {
         open("Source");
         try {
-            assertTrue(mind.compile("!@x source(x), enabled(x)->indexed([x,x]);"));
+            assertTrue(mind.compile("!@x source(x), enabled(x,Fresh)->indexed([x,x]);"));
             long producer = ((org.kanger.interfaces.IRule) mind.getRules().iterator().next()).getId();
-            assertTrue(mind.compile("!source([Marker]); !enabled(Marker);"));
+            assertTrue(mind.compile("!source([Marker]); !enabled(Marker,Fresh); !enabled([Marker],Other);"));
             long revision = data.getRevision();
             SemanticTermSnapshot target = SemanticTermSnapshot.capture(mind.getTerms().add(new Object[]{"Marker", "Marker"}));
             for (boolean enable : new boolean[]{false, true}) {
                 Mind proposed = Mind.ephemeralChild(mind);
                 try {
-                    if (enable) assertTrue(proposed.compile("!enabled([Marker]);", null, false));
+                    if (enable) assertTrue(proposed.compile("!enabled([Marker],Fresh);", null, false));
                     try (ContextPendingProductionSnapshotSession pending =
                                  ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
                         List<ContextProductionCapture.Clause> clauses = pending.groundProposedSetArgument(
@@ -259,7 +259,7 @@ class CommuneQuantifiedAnswerTest {
                 }
                 assertEquals(revision, data.getRevision());
             }
-            assertNotEquals(Boolean.TRUE, mind.query("?enabled([Marker]);", null, false));
+            assertNotEquals(Boolean.TRUE, mind.query("?enabled([Marker],Fresh);", null, false));
         } finally {
             close();
         }
