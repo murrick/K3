@@ -230,6 +230,41 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void pendingSetGroundingJoinsAllOriginalPremisesOnExactValues() throws Exception {
+        open("Source");
+        try {
+            assertTrue(mind.compile("!@x source(x), enabled(x)->indexed([x,x]);"));
+            long producer = ((org.kanger.interfaces.IRule) mind.getRules().iterator().next()).getId();
+            assertTrue(mind.compile("!source([Marker]); !enabled(Marker);"));
+            long revision = data.getRevision();
+            SemanticTermSnapshot target = SemanticTermSnapshot.capture(mind.getTerms().add(new Object[]{"Marker", "Marker"}));
+            for (boolean enable : new boolean[]{false, true}) {
+                Mind proposed = Mind.ephemeralChild(mind);
+                try {
+                    if (enable) assertTrue(proposed.compile("!enabled([Marker]);", null, false));
+                    try (ContextPendingProductionSnapshotSession pending =
+                                 ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
+                        List<ContextProductionCapture.Clause> clauses = pending.groundProposedSetArgument(
+                                producer, 0, "indexed", 0, target, () -> {});
+                        assertEquals(enable ? 1 : 0, clauses.size());
+                        if (enable) {
+                            assertEquals(2, clauses.get(0).literals.stream()
+                                    .filter(atom -> "source".equals(atom.predicate) || "enabled".equals(atom.predicate))
+                                    .filter(atom -> atom.arguments.get(0).value.getType() == org.kanger.enums.DataType.SET)
+                                    .count());
+                        }
+                    }
+                } finally {
+                    mind.discardEphemeral(proposed);
+                }
+                assertEquals(revision, data.getRevision());
+            }
+            assertNotEquals(Boolean.TRUE, mind.query("?enabled([Marker]);", null, false));
+        } finally {
+            close();
+        }
+    }
+
     @Test void federatedSetConflictRequiresBothTargetsOnTheSameSourceRow() throws Exception {
         create("Negative", "!~indexed([Marker],[Marker]);");
         open("Source");
