@@ -230,6 +230,41 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void pendingSetGroundingChecksAnAnchoredConstructorPremise() throws Exception {
+        open("Source");
+        try {
+            assertTrue(mind.compile("!@x source(x), allowed([x,Fresh])->indexed([x,x]);"));
+            long producer = ((org.kanger.interfaces.IRule) mind.getRules().iterator().next()).getId();
+            assertTrue(mind.compile("!source([Marker]); !allowed([Marker,Other]);"));
+            Mind values = new Mind(new User());
+            SemanticTermSnapshot target = SemanticTermSnapshot.capture(values.getTerms().add(new Object[]{"Marker", "Marker"}));
+            SemanticTermSnapshot marker = SemanticTermSnapshot.capture(values.getTerms().add(new Object[]{"Marker", "Fresh"}));
+            for (boolean allow : new boolean[]{false, true}) {
+                long revision = data.getRevision();
+                Mind proposed = Mind.ephemeralChild(mind);
+                try {
+                    if (allow) assertTrue(proposed.compile("!allowed([Marker,Fresh]);", null, false));
+                    try (ContextPendingProductionSnapshotSession pending =
+                                 ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
+                        List<ContextProductionCapture.Clause> clauses = pending.groundProposedSetArgument(
+                                producer, 0, "indexed", 0, target, () -> {});
+                        assertEquals(allow ? 1 : 0, clauses.size());
+                        assertEquals(revision, data.getRevision());
+                        if (allow) assertTrue(clauses.get(0).literals.stream().anyMatch(atom ->
+                                "allowed".equals(atom.predicate) && atom.arguments.get(0).value.semanticallyEquals(
+                                        marker)));
+                    }
+                } finally {
+                    mind.discardEphemeral(proposed);
+                }
+                assertOnlyDictionaryMayChange(revision, data.getRevision());
+            }
+            assertNotEquals(Boolean.TRUE, mind.query("?allowed([Marker,Fresh]);", null, false));
+        } finally {
+            close();
+        }
+    }
+
     @Test void pendingSetGroundingJoinsAllOriginalPremisesOnExactValues() throws Exception {
         open("Source");
         try {

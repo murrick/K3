@@ -96,6 +96,7 @@ public final class ContextProductionCapture implements AutoCloseable {
             throw new IllegalArgumentException("Positive set head and bounded ordinary premises required");
         Map<String, Integer> positions = new LinkedHashMap<>();
         List<String> premises = new ArrayList<>();
+        Set<Integer> structuredPositions = new HashSet<>();
         List<SemanticTermSnapshot> parameters = new ArrayList<>();
         for (Domain premise : branch) {
             work.run();
@@ -115,13 +116,20 @@ public final class ContextProductionCapture implements AutoCloseable {
                     String variable = "v" + position;
                     positions.put(variable, position);
                     arguments.add(variable);
+                } else if (argument.getType() == ArgumentType.FUNCTION) {
+                    ContextSetPattern pattern = ContextSetPattern.capture(
+                            (org.kanger.units.Function) argument.getObject(mind), owner, mind, work);
+                    pattern.collectVariables(structuredPositions, work);
+                    arguments.add(pattern.queryArgument(parameters, work));
                 } else {
-                    throw new IllegalArgumentException("Only variables and exact constants are supported in set grounding premises");
+                    throw new IllegalArgumentException("Unsupported set grounding premise argument");
                 }
             }
             if (arguments.isEmpty()) throw new IllegalArgumentException("Nonempty set grounding premise required");
             premises.add(name + "(" + String.join(",", arguments) + ")");
         }
+        if (!new HashSet<>(positions.values()).containsAll(structuredPositions))
+            throw new IllegalArgumentException("Set grounding premise positions must also occur as plain variables");
         if (positions.isEmpty()) throw new IllegalArgumentException("Variable binding required for set grounding");
         String query = "?$" + String.join(" $", positions.keySet()) + " " + String.join(",", premises) + ";";
         ExactAnswerObservation observed = observePendingExactAnswers(parent, mind, query, positions, parameters, work);

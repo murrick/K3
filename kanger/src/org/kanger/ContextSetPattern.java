@@ -72,6 +72,19 @@ final class ContextSetPattern {
         }
     }
 
+    String queryArgument(List<SemanticTermSnapshot> parameters, Runnable work) {
+        java.util.StringJoiner source = new java.util.StringJoiner(",", "[", "]");
+        for (Member member : members) {
+            work.run();
+            if (member.variable >= 0) source.add("v" + member.variable);
+            else {
+                source.add("?");
+                parameters.add(member.constant);
+            }
+        }
+        return source.toString();
+    }
+
     static int variablePosition(IArgument argument, Rule owner, Mind mind) throws Exception {
         TVariable variable = (TVariable) argument.getObject(mind);
         int index = variable.getIndex() - owner.getVarIndex();
