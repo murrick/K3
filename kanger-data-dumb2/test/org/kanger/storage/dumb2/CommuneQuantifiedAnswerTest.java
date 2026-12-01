@@ -73,6 +73,59 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void isolatedReadOfPinnedRowsDoesNotFollowRemoteHead() throws Exception {
+        create("Remote", "!source([Marker],Fresh);");
+        open("Source");
+        try {
+            data.connectContext("Remote");
+            ContextConnection pin = data.dmzTopology().get(0);
+            long sourceRevision = data.getRevision();
+            assertEquals(1, pin.getTarget().getRevision());
+
+            User writer = new User();
+            writer.setDatabaseDir(directory + File.separator);
+            DB remote = new DB();
+            remote.init(writer);
+            Mind remoteMind = new Mind(writer);
+            writer.setCurrentMind(remoteMind);
+            Mind writable = (Mind) remoteMind.useStorage("Remote");
+            writer.setCurrentMind(writable);
+            long updated;
+            try {
+                assertTrue(writable.compile("!source(Marker,Fresh);"));
+                updated = remote.getRevision();
+                assertTrue(updated > pin.getTarget().getRevision());
+            } finally {
+                writer.setCurrentMind(writable.closeStorage());
+            }
+
+            try (SnapshotMindRuntime snapshot = SnapshotMindRuntime.open(pin.getTargetLocation(), pin.getTarget(), "Remote")) {
+                Mind pinned = snapshot.getMind();
+                Mind child = Mind.ephemeralChild(pinned);
+                try {
+                    assertEquals(Boolean.TRUE, child.queryCanonical("?$x $y source(x,y);", null, false));
+                    assertEquals(1, child.getValues().size());
+                    assertEquals("[Marker]", child.getValues().iterator().next().get("x").toString());
+                } finally {
+                    pinned.discardEphemeral(child);
+                }
+            }
+            try (SnapshotMindRuntime snapshot = SnapshotMindRuntime.open(pin.getTargetLocation(),
+                    new RevisionRef(pin.getTarget().getContextId(), updated), "Remote")) {
+                Mind current = snapshot.getMind();
+                assertEquals(Boolean.TRUE, current.queryCanonical("?$x $y source(x,y);", null, false));
+                assertEquals(2, current.getValues().size());
+            }
+            assertEquals(Boolean.TRUE, mind.query("?$x $y source(x,y);", null, false));
+            assertEquals(1, mind.getValues().size());
+            assertEquals("[Marker]", mind.getValues().iterator().next().get("x").toString());
+            assertSame(pin, data.dmzTopology().get(0));
+            assertEquals(sourceRevision, data.getRevision());
+        } finally {
+            close();
+        }
+    }
+
     @Test void federatedSetConflictRequiresBothTargetsOnTheSameSourceRow() throws Exception {
         create("Negative", "!~indexed([Marker],[Marker]);");
         open("Source");
