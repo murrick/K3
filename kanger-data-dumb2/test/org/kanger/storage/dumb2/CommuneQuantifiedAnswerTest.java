@@ -235,6 +235,7 @@ class CommuneQuantifiedAnswerTest {
         open("Source");
         try {
             assertTrue(mind.compile("!@x @y source(x,y)->indexed([x],[y]);"));
+            org.kanger.units.Rule producer = (org.kanger.units.Rule) mind.getRules().iterator().next();
             data.connectContext("Negative");
             assertTrue(mind.query("!source(Marker,Other);", null, false));
             assertTrue(mind.query("!source(Other,Marker);", null, false));
@@ -243,6 +244,7 @@ class CommuneQuantifiedAnswerTest {
 
             long revision = data.getRevision();
             ContextConnection pin = data.dmzTopology().get(0);
+            checkGroundedIndexedOpposition(pin, producer, revision);
             org.kanger.exception.ContextPairConflictException conflict = assertThrows(
                     org.kanger.exception.ContextPairConflictException.class,
                     () -> mind.query("!source([Marker],Marker);", null, false));
@@ -258,6 +260,41 @@ class CommuneQuantifiedAnswerTest {
         } finally {
             close();
         }
+    }
+
+    private void checkGroundedIndexedOpposition(ContextConnection pin, org.kanger.units.Rule producer,
+            long revision) throws Exception {
+        org.kanger.units.Domain premise = producer.getTree().get(0).stream()
+                .filter(literal -> literal.getArguments().get(0).getType() == org.kanger.enums.ArgumentType.TVARIABLE)
+                .findFirst().orElseThrow(AssertionError::new);
+        Map<String, Integer> positions = new HashMap<>();
+        for (int i = 0; i < 2; i++) {
+            org.kanger.units.TVariable variable = (org.kanger.units.TVariable) premise.getArguments().get(i).getObject(mind);
+            positions.put(i == 0 ? "x" : "y", variable.getIndex() - producer.getVarIndex());
+        }
+        SemanticTermSnapshot marker = SemanticTermSnapshot.capture(mind.getTerms().add(new Object[]{"Marker"}));
+        Mind proposed = Mind.ephemeralChild(mind);
+        try {
+            assertTrue(proposed.compile("!source([Marker],Marker);", null, false));
+            try (ContextPendingProductionSnapshotSession pending = ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
+                List<ContextProductionCapture.Clause> candidates = pending.groundProposedSetArgument(
+                        producer.getId(), 0, "indexed", 0, marker, "?$x $y source(x,y);", positions, () -> {});
+                assertEquals(2, candidates.size());
+                ContextProductionCapture.ExactAnswerObservation negative = pending.observeDirectMemberAnswers(
+                        pin, "?$x $y ~indexed(x,y);", positions, () -> {});
+                assertEquals(Boolean.TRUE, negative.result);
+                assertEquals(1, negative.rows.size());
+                Map<Integer, SemanticTermSnapshot> opposed = negative.rows.get(0);
+                assertEquals(1, candidates.stream().flatMap(clause -> clause.literals.stream())
+                        .filter(atom -> atom.positive && "indexed".equals(atom.predicate)
+                                && atom.arguments.get(0).value.semanticallyEquals(opposed.get(positions.get("x")))
+                                && atom.arguments.get(1).value.semanticallyEquals(opposed.get(positions.get("y"))))
+                        .count());
+            }
+        } finally {
+            mind.discardEphemeral(proposed);
+        }
+        assertEquals(revision, data.getRevision());
     }
 
     @Test void sameConstructorContributionDoesNotCollapseFederatedWriteDecisions() throws Exception {
