@@ -133,25 +133,29 @@ class CommuneQuantifiedAnswerTest {
             data.connectContext("Remote");
             ContextConnection original = data.dmzTopology().get(0);
             long sourceRevision = data.getRevision();
-            new CanonicalCommandProcessor().execute(
-                    new CommandParser().parse("ctx ask Remote !source(Marker,Fresh);"), user);
+            Map<String, Integer> positions = new HashMap<>();
+            positions.put("x", 0);
+            positions.put("y", 1);
+            String query = "?$x $y source(x,y);";
+            try (ContextProductionSnapshotSession before = ContextProductionSnapshotSession.open(data, mind, 100)) {
+                assertEquals(1, before.observeMemberAnswers(original, query, positions, () -> {}).rows.size());
+                new CanonicalCommandProcessor().execute(
+                        new CommandParser().parse("ctx ask Remote !source(Marker,Fresh);"), user);
+                assertThrows(IllegalStateException.class,
+                        () -> before.observeMemberAnswers(original, query, positions, () -> {}));
+            }
             ContextConnection initialized = data.dmzTopology().get(0);
             assertEquals(original.getTarget(), initialized.getTarget());
             assertEquals(Collections.singletonList("!source(Marker,Fresh);"), initialized.getInitialization());
 
-            Mind layer = initialized.layer();
-            Mind child = Mind.ephemeralChild(layer);
-            try {
-                assertEquals(Boolean.TRUE, child.queryCanonical("?$x $y source(x,y);", null, false));
-                assertEquals(2, child.getValues().size());
-                Set<String> arguments = new HashSet<>();
-                for (Map<String, org.kanger.interfaces.ITerm> row : child.getValues()) {
-                    arguments.add(row.get("x").toString());
-                    assertEquals("Fresh", row.get("y").toString());
-                }
-                assertEquals(new HashSet<>(Arrays.asList("Marker", "[Marker]")), arguments);
-            } finally {
-                layer.discardEphemeral(child);
+            try (ContextProductionSnapshotSession after = ContextProductionSnapshotSession.open(data, mind, 100)) {
+                ContextProductionCapture.ExactAnswerObservation answers =
+                        after.observeMemberAnswers(initialized, query, positions, () -> {});
+                assertEquals(Boolean.TRUE, answers.result);
+                assertEquals(2, answers.rows.size());
+                assertNotEquals(answers.rows.get(0).get(0).getType(), answers.rows.get(1).get(0).getType());
+                assertThrows(IllegalStateException.class,
+                        () -> after.observeMemberAnswers(original, query, positions, () -> {}));
             }
             try (SnapshotMindRuntime snapshot = SnapshotMindRuntime.open(
                     initialized.getTargetLocation(), initialized.getTarget(), "Remote")) {

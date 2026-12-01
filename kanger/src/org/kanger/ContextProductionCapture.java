@@ -20,9 +20,9 @@ import org.kanger.units.TVariable;
 public final class ContextProductionCapture implements AutoCloseable {
     private static final ThreadLocal<ContextProductionCapture> ACTIVE = new ThreadLocal<>();
 
-    static final class ExactAnswerObservation {
-        final Boolean result;
-        final List<Map<Integer, SemanticTermSnapshot>> rows;
+    public static final class ExactAnswerObservation {
+        public final Boolean result;
+        public final List<Map<Integer, SemanticTermSnapshot>> rows;
 
         private ExactAnswerObservation(Boolean result, List<Map<Integer, SemanticTermSnapshot>> rows) {
             this.result = result;
@@ -31,7 +31,7 @@ public final class ContextProductionCapture implements AutoCloseable {
     }
 
     /** Observe only the true rows of one local canonical read, without federated continuation. */
-    static ExactAnswerObservation observeLocalExactAnswers(Mind boundary, String query, Map<String, Integer> positions,
+    public static ExactAnswerObservation observeLocalExactAnswers(Mind boundary, String query, Map<String, Integer> positions,
             Runnable work) throws Exception {
         if (query == null || query.isEmpty() || query.charAt(0) != Enums.SUC)
             throw new IllegalArgumentException("A native read query is required");

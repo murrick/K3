@@ -3,6 +3,7 @@ package org.kanger.storage.dumb2;
 
 import java.util.*;
 import org.kanger.ContextProductionInventory;
+import org.kanger.ContextProductionCapture;
 import org.kanger.ContextProductionNativeBinding;
 import org.kanger.ContextProductionFamilyAssembly;
 import org.kanger.ContextProductionCandidate;
@@ -80,6 +81,22 @@ final class ContextProductionSnapshotSession implements AutoCloseable {
         }
     }
     Inventory inventory() throws Exception { synchronized(provider) { requireCurrent(); return inventory; } }
+    ContextProductionCapture.ExactAnswerObservation observeMemberAnswers(ContextConnection pin, String query,
+            Map<String, Integer> positions, Runnable work) throws Exception {
+        synchronized (provider) {
+            requireCurrent();
+            if (topology.stream().noneMatch(connection -> connection == pin)
+                    || provider.dmzTopology().stream().noneMatch(connection -> connection == pin))
+                throw new IllegalStateException("Exact connected member required for answer observation");
+            ContextProductionCapture.ExactAnswerObservation answers =
+                    ContextProductionCapture.observeLocalExactAnswers(pin.layer(), query, positions, work);
+            requireCurrent();
+            if (provider.dmzTopology().stream().noneMatch(connection -> connection == pin))
+                throw new IllegalStateException("Connected member changed during answer observation");
+            return answers;
+        }
+    }
+
     Binding bind(int maximumWork,int maximumEvents) throws Exception {
         synchronized(provider) {
             requireCurrent();
