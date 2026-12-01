@@ -176,6 +176,27 @@ class CommuneQuantifiedAnswerTest {
             }
             assertEquals(sourceRevision, data.getRevision());
             assertSame(initialized, data.dmzTopology().get(0));
+            Mind proposed = Mind.ephemeralChild(mind);
+            try {
+                assertTrue(proposed.compile("!pendingOnly(Marker);", null, false));
+                try (ContextPendingProductionSnapshotSession pending =
+                             ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
+                    ContextProductionCapture.ExactAnswerObservation answers =
+                            pending.observeDirectMemberAnswers(initialized, query, positions, () -> {});
+                    assertEquals(Boolean.TRUE, answers.result);
+                    assertEquals(2, answers.rows.size());
+                    assertThrows(IllegalStateException.class,
+                            () -> pending.observeDirectMemberAnswers(original, query, positions, () -> {}));
+                    assertEquals(sourceRevision, data.getRevision());
+                    data.disconnectContext("Remote");
+                    assertEquals(sourceRevision, data.getRevision());
+                    assertThrows(IllegalStateException.class,
+                            () -> pending.observeDirectMemberAnswers(initialized, query, positions, () -> {}));
+                }
+            } finally {
+                mind.discardEphemeral(proposed);
+            }
+            assertNotEquals(Boolean.TRUE, mind.query("?pendingOnly(Marker);", null, false));
         } finally {
             close();
         }

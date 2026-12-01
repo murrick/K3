@@ -88,6 +88,20 @@ final class ContextPendingProductionSnapshotSession implements AutoCloseable {
                 if(!old.fingerprint.equals(ContextProductionInventory.inspect(c.layer(),old.context,old.revision,false,c.getInitialization(),old.rows.size()).fingerprint)) throw new IllegalStateException("Pending initialized foreign inventory changed");}
         }
     }
+    ContextProductionCapture.ExactAnswerObservation observeDirectMemberAnswers(ContextConnection pin, String query,
+            Map<String, Integer> positions, Runnable work) throws Exception {
+        synchronized (provider) {
+            requireCurrent();
+            if (topology.stream().noneMatch(connection -> connection == pin)
+                    || pin.getTrustGroup() != null || pin.commune() != null)
+                throw new IllegalStateException("Exact independent pending member required for answer observation");
+            ContextProductionCapture.ExactAnswerObservation answers =
+                    ContextProductionCapture.observeLocalExactAnswers(pin.layer(), query, positions, work);
+            requireCurrent();
+            return answers;
+        }
+    }
+
     void requireBaseline(ContextProductionSnapshotSession.Inventory baseline,List<ContextConnection> connections) throws Exception {
         requireNativeBaseline(baseline.x,baseline.foreign,connections);
     }
