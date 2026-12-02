@@ -1438,14 +1438,21 @@ public final class ContextSetPatternRunner {
             if (!mind.compile("!mother(" + mother[0] + "," + mother[1] + ");"))
                 throw new AssertionError("Mother fact fixture");
         }
-        ContextTerminalSetFragment.requireFactBoundTerminalRules(java.util.Collections.singletonList(mind), () -> {});
+        java.util.UUID context = java.util.UUID.randomUUID();
+        ContextProductionInventory inventory =
+                ContextProductionInventory.inspect(mind, context, 1, true, java.util.Collections.emptyList(), 100);
+        ContextTerminalSetFragment.requireFactBoundTerminalRules(java.util.Collections.singletonList(mind),
+                java.util.Collections.singletonList(inventory), () -> {});
         User consumerUser = new User();
         Mind consumer = new Mind(consumerUser);
         consumerUser.setCurrentMind(consumer);
         if (!consumer.compile("!@x family(x)->extended([x,x]);"))
             throw new AssertionError("Terminal-family consumer fixture");
         try {
-            ContextTerminalSetFragment.requireFactBoundTerminalRules(java.util.Arrays.asList(mind, consumer), () -> {});
+            ContextProductionInventory consumerInventory = ContextProductionInventory.inspect(
+                    consumer, java.util.UUID.randomUUID(), 1, false, java.util.Collections.emptyList(), 100);
+            ContextTerminalSetFragment.requireFactBoundTerminalRules(java.util.Arrays.asList(mind, consumer),
+                    java.util.Arrays.asList(inventory, consumerInventory), () -> {});
             throw new AssertionError("A constructor result consumed in a different view is outside the terminal fragment");
         } catch (IllegalStateException expected) {
             if (!expected.getMessage().contains("also a premise")) throw expected;
@@ -1466,6 +1473,18 @@ public final class ContextSetPatternRunner {
             audited.remove(matched);
         }
         if (!audited.isEmpty()) throw new AssertionError("Native rule missed a joined factual premise");
+        if (!mind.compile("!father(Leo,Ana);")) throw new AssertionError("Changed inventory fixture");
+        try {
+            ContextTerminalSetFragment.requireFactBoundTerminalRules(java.util.Collections.singletonList(mind),
+                    java.util.Collections.singletonList(inventory), () -> {});
+            throw new AssertionError("Changed native rows must not reuse a prior inventory");
+        } catch (IllegalStateException expected) {
+            if (!expected.getMessage().contains("inventory")) throw expected;
+        }
+        ContextProductionInventory refreshed =
+                ContextProductionInventory.inspect(mind, context, 2, true, java.util.Collections.emptyList(), 100);
+        ContextTerminalSetFragment.requireFactBoundTerminalRules(java.util.Collections.singletonList(mind),
+                java.util.Collections.singletonList(refreshed), () -> {});
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

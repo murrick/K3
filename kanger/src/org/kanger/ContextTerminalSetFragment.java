@@ -13,14 +13,21 @@ import org.kanger.units.Rule;
 
 /** Structural preflight for explicit facts and terminal flat-set Horn heads. */
 final class ContextTerminalSetFragment {
-    static void requireFactBoundTerminalRules(List<Mind> views, Runnable work) throws Exception {
+    static void requireFactBoundTerminalRules(List<Mind> views, List<ContextProductionInventory> inventories,
+            Runnable work) throws Exception {
+        if (views.isEmpty() || views.size() != inventories.size())
+            throw new IllegalArgumentException("One production inventory per terminal set view required");
         Set<String> inputs = new HashSet<>(), outputs = new HashSet<>();
-        for (Mind view : views) {
-            for (IRule item : view.getRules()) {
+        for (int i = 0; i < views.size(); i++) {
+            work.run();
+            Mind view = views.get(i);
+            ContextProductionInventory inventory = inventories.get(i);
+            requireExactInventory(view, inventory);
+            for (ContextProductionInventory.Row row : inventory.primary) {
                 work.run();
-                if (item.isDeleted(view) || view.getRules().isGenerated(item)) continue;
-                if (!(item instanceof Rule) || item.isQuery())
-                    throw new IllegalStateException("Original assertion required in terminal set fragment");
+                IRule item = view.getRules().get(row.nativeRule);
+                if (!(item instanceof Rule) || item.isQuery() || item.isDeleted(view) || view.getRules().isGenerated(item))
+                    throw new IllegalStateException("Live original assertion required in terminal set fragment");
                 checkRule((Rule) item, view, inputs, outputs, work);
             }
         }
@@ -29,6 +36,17 @@ final class ContextTerminalSetFragment {
             if (outputs.contains(input))
                 throw new IllegalStateException("Set-producing predicate is also a premise: " + input);
         }
+        for (int i = 0; i < views.size(); i++) {
+            work.run();
+            requireExactInventory(views.get(i), inventories.get(i));
+        }
+    }
+
+    private static void requireExactInventory(Mind view, ContextProductionInventory expected) throws Exception {
+        ContextProductionInventory actual = ContextProductionInventory.inspect(view, expected.context, expected.revision,
+                expected.localX, expected.initialization, expected.rows.size());
+        if (!expected.fingerprint.equals(actual.fingerprint))
+            throw new IllegalStateException("Terminal set production inventory changed");
     }
 
     private static void checkRule(Rule rule, Mind view, Set<String> inputs, Set<String> outputs,
