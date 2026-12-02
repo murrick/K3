@@ -1438,6 +1438,18 @@ public final class ContextSetPatternRunner {
             if (!mind.compile("!mother(" + mother[0] + "," + mother[1] + ");"))
                 throw new AssertionError("Mother fact fixture");
         }
+        ContextTerminalSetFragment.requireFactBoundTerminalRules(java.util.Collections.singletonList(mind), () -> {});
+        User consumerUser = new User();
+        Mind consumer = new Mind(consumerUser);
+        consumerUser.setCurrentMind(consumer);
+        if (!consumer.compile("!@x family(x)->extended([x,x]);"))
+            throw new AssertionError("Terminal-family consumer fixture");
+        try {
+            ContextTerminalSetFragment.requireFactBoundTerminalRules(java.util.Arrays.asList(mind, consumer), () -> {});
+            throw new AssertionError("A constructor result consumed in a different view is outside the terminal fragment");
+        } catch (IllegalStateException expected) {
+            if (!expected.getMessage().contains("also a premise")) throw expected;
+        }
         ContextProductionCapture.ExactAnswerObservation nativeAnswers = ContextProductionCapture.observeLocalExactAnswers(
                 mind, "?$result family(result);", java.util.Collections.singletonMap("result", 0), () -> {});
         if (!Boolean.TRUE.equals(nativeAnswers.result) || nativeAnswers.rows.size() != 2 || audited.size() != 2)
