@@ -49,6 +49,7 @@ public final class ContextSetPatternRunner {
             checkAnchoredClauseFiltering();
             checkAnswerCaptureBudget();
             checkJointSetTargets();
+            auditTerminalSetCoverageFromFacts();
             checkNativeConditionalCollision();
             checkConditionalCollisionCaptureBoundary();
             checkSourcedSetApplications();
@@ -1412,6 +1413,47 @@ public final class ContextSetPatternRunner {
                 branch, owner, mind, both, extended.rows, () -> {}).size() != 1
                 || !Boolean.TRUE.equals(mind.query("?indexed([Marker],[Marker]);", null, false)))
             throw new AssertionError("A joint match must agree with the native result");
+    }
+
+    private static void auditTerminalSetCoverageFromFacts() throws Exception {
+        User user = new User();
+        Mind mind = new Mind(user);
+        user.setCurrentMind(mind);
+        String[][] fathers = {{"John", "Tom"}, {"John", "Ana"}, {"Leo", "Sam"}};
+        String[][] mothers = {{"Mary", "Tom"}, {"Mary", "Ana"}, {"Ivy", "Nia"}};
+        if (!mind.compile("!@x @y @z father(x,z), mother(y,z)->family([x,y,z]);"))
+            throw new AssertionError("Terminal-family rule fixture");
+        List<SemanticTermSnapshot> audited = new java.util.ArrayList<>();
+        for (String[] father : fathers) {
+            if (!mind.compile("!father(" + father[0] + "," + father[1] + ");"))
+                throw new AssertionError("Father fact fixture");
+            for (String[] mother : mothers) {
+                if (father[1].equals(mother[1])) {
+                    audited.add(SemanticTermSnapshot.capture(
+                            mind.getTerms().add(new Object[]{father[0], mother[0], father[1]})));
+                }
+            }
+        }
+        for (String[] mother : mothers) {
+            if (!mind.compile("!mother(" + mother[0] + "," + mother[1] + ");"))
+                throw new AssertionError("Mother fact fixture");
+        }
+        ContextProductionCapture.ExactAnswerObservation nativeAnswers = ContextProductionCapture.observeLocalExactAnswers(
+                mind, "?$result family(result);", java.util.Collections.singletonMap("result", 0), () -> {});
+        if (!Boolean.TRUE.equals(nativeAnswers.result) || nativeAnswers.rows.size() != 2 || audited.size() != 2)
+            throw new AssertionError("Expected exactly the two joined factual premises");
+        for (Map<Integer, SemanticTermSnapshot> row : nativeAnswers.rows) {
+            int matched = -1;
+            for (int i = 0; i < audited.size(); i++) {
+                if (audited.get(i).semanticallyEquals(row.get(0))) {
+                    matched = i;
+                    break;
+                }
+            }
+            if (matched < 0) throw new AssertionError("Native result is outside the independently joined facts");
+            audited.remove(matched);
+        }
+        if (!audited.isEmpty()) throw new AssertionError("Native rule missed a joined factual premise");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {
