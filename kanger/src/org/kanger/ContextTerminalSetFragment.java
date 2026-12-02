@@ -1,8 +1,12 @@
 /* MIT License. Copyright (c) 2026 Dmitry G. Quznetsov. */
 package org.kanger;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.kanger.enums.ArgumentType;
 import org.kanger.interfaces.IArgument;
@@ -40,6 +44,76 @@ final class ContextTerminalSetFragment {
             work.run();
             requireExactInventory(views.get(i), inventories.get(i));
         }
+    }
+
+    /** Enumerate applicable clauses in one preflight-checked view using only original positive facts. */
+    static List<ContextProductionCapture.Clause> groundFromFacts(Mind view, ContextProductionInventory inventory,
+            Runnable work) throws Exception {
+        requireFactBoundTerminalRules(Collections.singletonList(view), Collections.singletonList(inventory), work);
+        Map<String, List<List<SemanticTermSnapshot>>> facts = new HashMap<>();
+        List<Rule> rules = new ArrayList<>();
+        for (ContextProductionInventory.Row row : inventory.primary) {
+            work.run();
+            Rule rule = (Rule) view.getRules().get(row.nativeRule);
+            List<Domain> clause = rule.getTree().get(0);
+            if (clause.size() > 1) {
+                rules.add(rule);
+            } else if (clause.get(0).isAntc()) {
+                Domain fact = clause.get(0);
+                List<SemanticTermSnapshot> values = new ArrayList<>();
+                for (IArgument argument : fact.getArguments()) {
+                    values.add(SemanticTermSnapshot.capture(argument.getValue(view), work));
+                }
+                facts.computeIfAbsent(fact.getPredicate(view).toString(view), key -> new ArrayList<>()).add(values);
+            }
+        }
+        List<ContextProductionCapture.Clause> result = new ArrayList<>();
+        for (Rule rule : rules) {
+            work.run();
+            List<Domain> clause = rule.getTree().get(0);
+            List<Map<Integer, SemanticTermSnapshot>> bindings = Collections.singletonList(Collections.emptyMap());
+            for (Domain premise : clause) {
+                work.run();
+                if (premise.isAntc()) continue;
+                List<List<SemanticTermSnapshot>> tuples =
+                        facts.getOrDefault(premise.getPredicate(view).toString(view), Collections.emptyList());
+                List<Map<Integer, SemanticTermSnapshot>> joined = new ArrayList<>();
+                for (Map<Integer, SemanticTermSnapshot> binding : bindings) {
+                    for (List<SemanticTermSnapshot> tuple : tuples) {
+                        work.run();
+                        Map<Integer, SemanticTermSnapshot> match = matchFact(premise, rule, view, binding, tuple, work);
+                        if (match != null) joined.add(match);
+                    }
+                }
+                bindings = joined;
+            }
+            for (Map<Integer, SemanticTermSnapshot> binding : bindings) {
+                work.run();
+                result.add(ContextProductionCapture.Clause.instantiateSetClause(clause, rule, view, binding, work));
+            }
+        }
+        requireExactInventory(view, inventory);
+        return Collections.unmodifiableList(result);
+    }
+
+    private static Map<Integer, SemanticTermSnapshot> matchFact(Domain premise, Rule rule, Mind view,
+            Map<Integer, SemanticTermSnapshot> binding, List<SemanticTermSnapshot> values, Runnable work) throws Exception {
+        Map<Integer, SemanticTermSnapshot> match = new HashMap<>(binding);
+        for (int i = 0; i < values.size(); i++) {
+            work.run();
+            IArgument argument = premise.getArguments().get(i);
+            SemanticTermSnapshot actual = values.get(i);
+            SemanticTermSnapshot expected;
+            if (argument.getType() == ArgumentType.TVARIABLE) {
+                int position = ContextSetPattern.variablePosition(argument, rule, view);
+                expected = match.putIfAbsent(position, actual);
+                if (expected == null) continue;
+            } else {
+                expected = SemanticTermSnapshot.capture(argument.getValue(view), work);
+            }
+            if (!expected.semanticallyEquals(actual, work)) return null;
+        }
+        return match;
     }
 
     private static void requireExactInventory(Mind view, ContextProductionInventory expected) throws Exception {

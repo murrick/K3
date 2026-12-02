@@ -1443,6 +1443,15 @@ public final class ContextSetPatternRunner {
                 ContextProductionInventory.inspect(mind, context, 1, true, java.util.Collections.emptyList(), 100);
         ContextTerminalSetFragment.requireFactBoundTerminalRules(java.util.Collections.singletonList(mind),
                 java.util.Collections.singletonList(inventory), () -> {});
+        List<ContextProductionCapture.Clause> grounded = ContextTerminalSetFragment.groundFromFacts(mind, inventory, () -> {});
+        if (grounded.size() != audited.size())
+            throw new AssertionError("Terminal fact join did not cover exactly the independently audited instances");
+        for (SemanticTermSnapshot target : audited) {
+            if (grounded.stream().flatMap(clause -> clause.literals.stream())
+                    .filter(atom -> atom.positive && "family".equals(atom.predicate)
+                            && target.semanticallyEquals(atom.arguments.get(0).value)).count() != 1)
+                throw new AssertionError("Terminal fact join lost an exact native constructor result");
+        }
         User consumerUser = new User();
         Mind consumer = new Mind(consumerUser);
         consumerUser.setCurrentMind(consumer);
