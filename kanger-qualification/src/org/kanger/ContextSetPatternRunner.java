@@ -50,6 +50,7 @@ public final class ContextSetPatternRunner {
             checkAnswerCaptureBudget();
             checkJointSetTargets();
             auditTerminalSetCoverageFromFacts();
+            auditTerminalSetCoverageAcrossPair();
             checkNativeConditionalCollision();
             checkConditionalCollisionCaptureBoundary();
             checkSourcedSetApplications();
@@ -1494,6 +1495,32 @@ public final class ContextSetPatternRunner {
                 ContextProductionInventory.inspect(mind, context, 2, true, java.util.Collections.emptyList(), 100);
         ContextTerminalSetFragment.requireFactBoundTerminalRules(java.util.Collections.singletonList(mind),
                 java.util.Collections.singletonList(refreshed), () -> {});
+    }
+
+    private static void auditTerminalSetCoverageAcrossPair() throws Exception {
+        User sourceUser = new User(), targetUser = new User();
+        Mind source = new Mind(sourceUser), target = new Mind(targetUser);
+        sourceUser.setCurrentMind(source);
+        targetUser.setCurrentMind(target);
+        if (!source.compile("!@x @y @z father(x,z), mother(y,z)->family([x,y,z]); !father(John,Tom);")
+                || !target.compile("!mother(Mary,Tom); !mother(Ivy,Ana);"))
+            throw new AssertionError("Terminal pair fixture");
+        ContextProductionInventory sourceRows = ContextProductionInventory.inspect(
+                source, java.util.UUID.randomUUID(), 1, true, java.util.Collections.emptyList(), 100);
+        ContextProductionInventory targetRows = ContextProductionInventory.inspect(
+                target, java.util.UUID.randomUUID(), 1, false, java.util.Collections.emptyList(), 100);
+        if (!ContextTerminalSetFragment.groundFromFacts(source, sourceRows, () -> {}).isEmpty()
+                || !ContextTerminalSetFragment.groundFromFacts(target, targetRows, () -> {}).isEmpty())
+            throw new AssertionError("Neither view alone has both supporting facts");
+        List<ContextProductionCapture.Clause> joined = ContextTerminalSetFragment.groundFromFacts(
+                java.util.Arrays.asList(source, target), java.util.Arrays.asList(sourceRows, targetRows), () -> {});
+        List<ContextProductionCapture.Clause> reversed = ContextTerminalSetFragment.groundFromFacts(
+                java.util.Arrays.asList(target, source), java.util.Arrays.asList(targetRows, sourceRows), () -> {});
+        SemanticTermSnapshot expected = SemanticTermSnapshot.capture(source.getTerms().add(new Object[]{"John", "Mary", "Tom"}));
+        if (joined.size() != 1 || reversed.size() != 1 || !joined.get(0).equivalent(reversed.get(0))
+                || !joined.get(0).literals.stream().anyMatch(atom ->
+                        atom.positive && "family".equals(atom.predicate) && expected.semanticallyEquals(atom.arguments.get(0).value)))
+            throw new AssertionError("Explicit pair cut must join exact facts independent of input order");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

@@ -46,19 +46,37 @@ final class ContextTerminalSetFragment {
         }
     }
 
-    /** Enumerate applicable clauses in one preflight-checked view using only original positive facts. */
     static List<ContextProductionCapture.Clause> groundFromFacts(Mind view, ContextProductionInventory inventory,
             Runnable work) throws Exception {
-        requireFactBoundTerminalRules(Collections.singletonList(view), Collections.singletonList(inventory), work);
+        return groundFromFacts(Collections.singletonList(view), Collections.singletonList(inventory), work);
+    }
+
+    /** Ground one explicitly composed cut. Callers keep independent sibling cuts distinct. */
+    static List<ContextProductionCapture.Clause> groundFromFacts(List<Mind> views,
+            List<ContextProductionInventory> inventories, Runnable work) throws Exception {
+        requireFactBoundTerminalRules(views, inventories, work);
         Map<String, List<List<SemanticTermSnapshot>>> facts = new HashMap<>();
-        List<Rule> rules = new ArrayList<>();
+        for (int i = 0; i < views.size(); i++) {
+            addPositiveFacts(views.get(i), inventories.get(i), facts, work);
+        }
+        List<ContextProductionCapture.Clause> result = new ArrayList<>();
+        for (int i = 0; i < views.size(); i++) {
+            groundRules(views.get(i), inventories.get(i), facts, result, work);
+        }
+        for (int i = 0; i < views.size(); i++) {
+            work.run();
+            requireExactInventory(views.get(i), inventories.get(i));
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    private static void addPositiveFacts(Mind view, ContextProductionInventory inventory,
+            Map<String, List<List<SemanticTermSnapshot>>> facts, Runnable work) throws Exception {
         for (ContextProductionInventory.Row row : inventory.primary) {
             work.run();
             Rule rule = (Rule) view.getRules().get(row.nativeRule);
             List<Domain> clause = rule.getTree().get(0);
-            if (clause.size() > 1) {
-                rules.add(rule);
-            } else if (clause.get(0).isAntc()) {
+            if (clause.size() == 1 && clause.get(0).isAntc()) {
                 Domain fact = clause.get(0);
                 List<SemanticTermSnapshot> values = new ArrayList<>();
                 for (IArgument argument : fact.getArguments()) {
@@ -67,10 +85,16 @@ final class ContextTerminalSetFragment {
                 facts.computeIfAbsent(fact.getPredicate(view).toString(view), key -> new ArrayList<>()).add(values);
             }
         }
-        List<ContextProductionCapture.Clause> result = new ArrayList<>();
-        for (Rule rule : rules) {
+    }
+
+    private static void groundRules(Mind view, ContextProductionInventory inventory,
+            Map<String, List<List<SemanticTermSnapshot>>> facts, List<ContextProductionCapture.Clause> result,
+            Runnable work) throws Exception {
+        for (ContextProductionInventory.Row row : inventory.primary) {
             work.run();
+            Rule rule = (Rule) view.getRules().get(row.nativeRule);
             List<Domain> clause = rule.getTree().get(0);
+            if (clause.size() == 1) continue;
             List<Map<Integer, SemanticTermSnapshot>> bindings = Collections.singletonList(Collections.emptyMap());
             for (Domain premise : clause) {
                 work.run();
@@ -92,8 +116,6 @@ final class ContextTerminalSetFragment {
                 result.add(ContextProductionCapture.Clause.instantiateSetClause(clause, rule, view, binding, work));
             }
         }
-        requireExactInventory(view, inventory);
-        return Collections.unmodifiableList(result);
     }
 
     private static Map<Integer, SemanticTermSnapshot> matchFact(Domain premise, Rule rule, Mind view,
