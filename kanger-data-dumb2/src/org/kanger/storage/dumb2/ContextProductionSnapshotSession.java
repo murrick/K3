@@ -94,7 +94,7 @@ final class ContextProductionSnapshotSession implements AutoCloseable {
     }
 
     /** Diagnose the exact working topology, including pair cuts and the Source-relative composition. */
-    TerminalSetTopology inspectTerminalSetTopology(Runnable work) throws Exception {
+    TerminalSetTopology inspectTerminalSetTopology(int maximumInstances, Runnable work) throws Exception {
         synchronized (provider) {
             requireCurrent();
             ContextTerminalSetFragment.requireLocalForwardCacheCoverage(source, inventory.x, work);
@@ -108,11 +108,11 @@ final class ContextProductionSnapshotSession implements AutoCloseable {
                 members.add(member);
                 ContextProductionInventory rows = inventory.foreign.get(i);
                 ContextTerminalSetFragment.requireLocalForwardCacheCoverage(member, rows, work);
-                pairs.put(pin, ContextTerminalSetFragment.findCutOppositions(
-                        Arrays.asList(source, member), Arrays.asList(inventory.x, rows), work));
+                pairs.put(pin, ContextTerminalSetFragment.findAuditedCutOppositions(
+                        Arrays.asList(source, member), Arrays.asList(inventory.x, rows), maximumInstances, work));
             }
-            List<ContextProductionCapture.Clause> anchored = ContextTerminalSetFragment.findSourceAnchoredOppositions(
-                    source, inventory.x, members, inventory.foreign, work);
+            List<ContextProductionCapture.Clause> anchored = ContextTerminalSetFragment.findAuditedSourceAnchoredOppositions(
+                    source, inventory.x, members, inventory.foreign, maximumInstances, work);
             requireCurrent();
             List<ContextConnection> current = provider.dmzTopology();
             for (int i = 0; i < topology.size(); i++) {

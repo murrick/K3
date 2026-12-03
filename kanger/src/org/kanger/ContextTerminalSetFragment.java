@@ -180,18 +180,21 @@ public final class ContextTerminalSetFragment {
     /** Find forward heads contradicted by explicit negative facts in this checked cut. */
     public static List<ContextProductionCapture.Clause> findOpposedApplications(List<Mind> views,
             List<ContextProductionInventory> inventories, Runnable work) throws Exception {
-        return findOppositions(views, inventories, false, work);
+        return findOppositions(views, inventories, false, 0, work);
     }
 
     /** Find explicit fact and forward-head oppositions in one checked cut. */
-    public static List<ContextProductionCapture.Clause> findCutOppositions(List<Mind> views,
-            List<ContextProductionInventory> inventories, Runnable work) throws Exception {
-        return findOppositions(views, inventories, true, work);
+    public static List<ContextProductionCapture.Clause> findAuditedCutOppositions(List<Mind> views,
+            List<ContextProductionInventory> inventories, int maximumInstances, Runnable work) throws Exception {
+        if (maximumInstances < 1) throw new IllegalArgumentException("Positive coverage instance limit required");
+        return findOppositions(views, inventories, true, maximumInstances, work);
     }
 
     private static List<ContextProductionCapture.Clause> findOppositions(List<Mind> views,
-            List<ContextProductionInventory> inventories, boolean includeFacts, Runnable work) throws Exception {
+            List<ContextProductionInventory> inventories, boolean includeFacts, int maximumInstances,
+            Runnable work) throws Exception {
         List<ContextProductionCapture.Clause> grounded = new ArrayList<>(groundFromFacts(views, inventories, work));
+        if (maximumInstances > 0) auditForwardCoverage(views, inventories, grounded, maximumInstances, work);
         if (includeFacts) {
             for (int i = 0; i < views.size(); i++) {
                 Mind view = views.get(i);
@@ -228,15 +231,29 @@ public final class ContextTerminalSetFragment {
     public static List<ContextProductionCapture.Clause> findSourceAnchoredOppositions(
             Mind source, ContextProductionInventory sourceRows, List<Mind> members,
             List<ContextProductionInventory> memberRows, Runnable work) throws Exception {
+        return findSourceAnchoredOppositions(source, sourceRows, members, memberRows, 0, work);
+    }
+
+    /** Audit both compositions before subtracting opposition already present among the members. */
+    public static List<ContextProductionCapture.Clause> findAuditedSourceAnchoredOppositions(
+            Mind source, ContextProductionInventory sourceRows, List<Mind> members,
+            List<ContextProductionInventory> memberRows, int maximumInstances, Runnable work) throws Exception {
+        if (maximumInstances < 1) throw new IllegalArgumentException("Positive coverage instance limit required");
+        return findSourceAnchoredOppositions(source, sourceRows, members, memberRows, maximumInstances, work);
+    }
+
+    private static List<ContextProductionCapture.Clause> findSourceAnchoredOppositions(
+            Mind source, ContextProductionInventory sourceRows, List<Mind> members,
+            List<ContextProductionInventory> memberRows, int maximumInstances, Runnable work) throws Exception {
         List<Mind> views = new ArrayList<>();
         views.add(source);
         views.addAll(members);
         List<ContextProductionInventory> inventories = new ArrayList<>();
         inventories.add(sourceRows);
         inventories.addAll(memberRows);
-        List<ContextProductionCapture.Clause> complete = findOppositions(views, inventories, true, work);
+        List<ContextProductionCapture.Clause> complete = findOppositions(views, inventories, true, maximumInstances, work);
         if (members.isEmpty()) return complete;
-        List<ContextProductionCapture.Clause> baseline = findOppositions(members, memberRows, true, work);
+        List<ContextProductionCapture.Clause> baseline = findOppositions(members, memberRows, true, maximumInstances, work);
         List<ContextProductionCapture.Clause> introduced = new ArrayList<>();
         for (ContextProductionCapture.Clause clause : complete) {
             ContextProductionCapture.Atom head = positiveHead(clause);

@@ -241,7 +241,7 @@ class CommuneQuantifiedAnswerTest {
             long revision = data.getRevision();
             List<ContextConnection> pins = data.dmzTopology();
             try (ContextProductionSnapshotSession lease = ContextProductionSnapshotSession.open(data, mind, 100)) {
-                ContextProductionSnapshotSession.TerminalSetTopology inspection = lease.inspectTerminalSetTopology(() -> {});
+                ContextProductionSnapshotSession.TerminalSetTopology inspection = lease.inspectTerminalSetTopology(1000, () -> {});
                 assertEquals(2, inspection.pairs.size());
                 assertTrue(inspection.pairs.values().stream().allMatch(List::isEmpty));
                 assertTrue(inspection.sourceAnchored.isEmpty());
@@ -282,7 +282,10 @@ class CommuneQuantifiedAnswerTest {
             ContextConnection fathers = data.dmzTopology().get(0);
             try (ContextProductionSnapshotSession lease = ContextProductionSnapshotSession.open(data, mind, 100)) {
                 assertFalse(lease.inventory().x.generated.isEmpty());
-                ContextProductionSnapshotSession.TerminalSetTopology inspection = lease.inspectTerminalSetTopology(() -> {});
+                IllegalStateException exhausted = assertThrows(IllegalStateException.class,
+                        () -> lease.inspectTerminalSetTopology(1, () -> {}));
+                assertTrue(exhausted.getMessage().contains("instance limit"));
+                ContextProductionSnapshotSession.TerminalSetTopology inspection = lease.inspectTerminalSetTopology(1000, () -> {});
                 assertEquals(1, inspection.pairs.size());
                 assertTrue(inspection.pairs.get(fathers).isEmpty());
                 assertTrue(inspection.sourceAnchored.isEmpty());
@@ -297,9 +300,9 @@ class CommuneQuantifiedAnswerTest {
                     ContextProductionSnapshotSession.Inventory inventory = lease.inventory();
                     assertTrue(ContextTerminalSetFragment.findOpposedApplications(Arrays.asList(mind, mothers),
                             Arrays.asList(inventory.x, motherRows), () -> {}).isEmpty());
-                    assertEquals(1, ContextTerminalSetFragment.findSourceAnchoredOppositions(mind, inventory.x,
+                    assertEquals(1, ContextTerminalSetFragment.findAuditedSourceAnchoredOppositions(mind, inventory.x,
                             Arrays.asList(fathers.layer(), mothers), Arrays.asList(inventory.foreign.get(0), motherRows),
-                            () -> {}).size());
+                            1000, () -> {}).size());
                 }
             }
             org.kanger.exception.StorageLifecycleException rejected = assertThrows(
