@@ -230,6 +230,46 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void terminalTopologyDistinguishesSiblingDisagreementFromSourceOpposition() throws Exception {
+        create("Positive", "!p(Marker);");
+        create("Negative", "!~p(Marker); !~p([Marker]);");
+        open("Source");
+        try {
+            assertTrue(mind.compile("!@x local(x)->memo([x]); !local(Fresh);"));
+            data.connectContext("Positive");
+            data.connectContext("Negative");
+            long revision = data.getRevision();
+            List<ContextConnection> pins = data.dmzTopology();
+            try (ContextProductionSnapshotSession lease = ContextProductionSnapshotSession.open(data, mind, 100)) {
+                ContextProductionSnapshotSession.TerminalSetTopology inspection = lease.inspectTerminalSetTopology(() -> {});
+                assertEquals(2, inspection.pairs.size());
+                assertTrue(inspection.pairs.values().stream().allMatch(List::isEmpty));
+                assertTrue(inspection.sourceAnchored.isEmpty());
+
+            }
+            Mind proposed = Mind.ephemeralChild(mind);
+            try {
+                assertTrue(proposed.compile("!p([Marker]);", null, false));
+                try (ContextPendingProductionSnapshotSession pending =
+                             ContextPendingProductionSnapshotSession.open(data, proposed, 100)) {
+                    List<ContextProductionCapture.Clause> delta = pending.inspectTerminalSetComposition(() -> {});
+                    assertEquals(1, delta.size());
+                    assertEquals(org.kanger.enums.DataType.SET, delta.get(0).literals.get(0).arguments.get(0).value.getType());
+                }
+            } finally {
+                mind.discardEphemeral(proposed);
+            }
+            org.kanger.exception.ContextPairConflictException rejected = assertThrows(
+                    org.kanger.exception.ContextPairConflictException.class,
+                    () -> mind.query("!p([Marker]);", null, false));
+            assertTrue(rejected.toString().contains("Negative@1"));
+            assertEquals(revision, data.getRevision());
+            assertEquals(pins, data.dmzTopology());
+        } finally {
+            close();
+        }
+    }
+
     @Test void terminalSetPairDiagnosisDistinguishesNativeCompositionRefusal() throws Exception {
         create("Fathers", "!father(John,Tom);");
         create("Mothers", "!mother(Mary,Tom); !~family([John,Mary,Tom]);");

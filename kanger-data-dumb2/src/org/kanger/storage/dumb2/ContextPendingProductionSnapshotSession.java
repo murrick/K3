@@ -88,6 +88,28 @@ final class ContextPendingProductionSnapshotSession implements AutoCloseable {
                 if(!old.fingerprint.equals(ContextProductionInventory.inspect(c.layer(),old.context,old.revision,false,c.getInitialization(),old.rows.size()).fingerprint)) throw new IllegalStateException("Pending initialized foreign inventory changed");}
         }
     }
+    /** Diagnostic only for independent direct pins under the live proposed-write lease. */
+    List<ContextProductionCapture.Clause> inspectTerminalSetComposition(Runnable work) throws Exception {
+        synchronized (provider) {
+            requireCurrent();
+            ContextTerminalSetFragment.requireLocalForwardCacheCoverage(child, childInventory, work);
+            List<Mind> members = new ArrayList<>();
+            for (int i = 0; i < topology.size(); i++) {
+                work.run();
+                ContextConnection pin = topology.get(i);
+                if (pin.getTrustGroup() != null || pin.commune() != null)
+                    throw new IllegalStateException("Independent pending members required for terminal set composition");
+                Mind member = pin.layer();
+                ContextTerminalSetFragment.requireLocalForwardCacheCoverage(member, foreign.get(i), work);
+                members.add(member);
+            }
+            List<ContextProductionCapture.Clause> result = ContextTerminalSetFragment.findSourceAnchoredOppositions(
+                    child, childInventory, members, foreign, work);
+            requireCurrent();
+            return result;
+        }
+    }
+
     ContextProductionCapture.ExactAnswerObservation observeProposedAnswers(String query,
             Map<String, Integer> positions, Runnable work) throws Exception {
         synchronized (provider) {
