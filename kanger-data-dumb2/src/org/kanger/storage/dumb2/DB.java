@@ -1747,7 +1747,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
                 throw new StorageLifecycleException(
                         StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT,
                         "Context connection introduces a new X-anchored composition conflict: "
-                                + connection.getTarget(),
+                                + displayFederationLocator(connection.getTargetLocation()) + "@" + connection.getTarget().getRevision(),
                         after.introducedCollisionsComparedTo(before));
             }
             retiredLayers.addAll(workingConnections.getConnections());

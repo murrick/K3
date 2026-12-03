@@ -16,7 +16,7 @@ import org.kanger.units.Function;
 import org.kanger.units.Rule;
 
 /** Structural preflight for explicit facts and terminal flat-set Horn heads. */
-final class ContextTerminalSetFragment {
+public final class ContextTerminalSetFragment {
     static void requireFactBoundTerminalRules(List<Mind> views, List<ContextProductionInventory> inventories,
             Runnable work) throws Exception {
         if (views.isEmpty() || views.size() != inventories.size())
@@ -71,7 +71,7 @@ final class ContextTerminalSetFragment {
     }
 
     /** Find forward heads contradicted by explicit negative facts in this checked cut. */
-    static List<ContextProductionCapture.Clause> findOpposedApplications(List<Mind> views,
+    public static List<ContextProductionCapture.Clause> findOpposedApplications(List<Mind> views,
             List<ContextProductionInventory> inventories, Runnable work) throws Exception {
         List<ContextProductionCapture.Clause> grounded = groundFromFacts(views, inventories, work);
         Map<String, List<List<SemanticTermSnapshot>>> negatives = new HashMap<>();

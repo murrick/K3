@@ -4,6 +4,7 @@ package org.kanger.storage.dumb2;
 import java.util.*;
 import org.kanger.ContextProductionInventory;
 import org.kanger.ContextProductionCapture;
+import org.kanger.ContextTerminalSetFragment;
 import org.kanger.ContextProductionNativeBinding;
 import org.kanger.ContextProductionFamilyAssembly;
 import org.kanger.ContextProductionCandidate;
@@ -81,6 +82,23 @@ final class ContextProductionSnapshotSession implements AutoCloseable {
         }
     }
     Inventory inventory() throws Exception { synchronized(provider) { requireCurrent(); return inventory; } }
+    /** Diagnostic only: each independent member is examined with Source in its own cut. */
+    Map<ContextConnection, List<ContextProductionCapture.Clause>> inspectTerminalSetPairs(Runnable work) throws Exception {
+        synchronized (provider) {
+            requireCurrent();
+            Map<ContextConnection, List<ContextProductionCapture.Clause>> results = new LinkedHashMap<>();
+            for (int i = 0; i < topology.size(); i++) {
+                work.run();
+                ContextConnection pin = topology.get(i);
+                requireCurrentMember(pin);
+                results.put(pin, ContextTerminalSetFragment.findOpposedApplications(
+                        Arrays.asList(source, pin.layer()), Arrays.asList(inventory.x, inventory.foreign.get(i)), work));
+            }
+            requireCurrent();
+            return Collections.unmodifiableMap(results);
+        }
+    }
+
     static final class MemberAnswers {
         private final ContextProductionSnapshotSession owner;
         private final ContextConnection pin;

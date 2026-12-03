@@ -230,6 +230,46 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void terminalSetPairDiagnosisDistinguishesNativeCompositionRefusal() throws Exception {
+        create("Fathers", "!father(John,Tom);");
+        create("Mothers", "!mother(Mary,Tom); !~family([John,Mary,Tom]);");
+        open("Source");
+        try {
+            assertTrue(mind.compile("!@x @y @z father(x,z), mother(y,z)->family([x,y,z]);"));
+            data.connectContext("Fathers");
+            long revision = data.getRevision();
+            ContextConnection fathers = data.dmzTopology().get(0);
+            try (ContextProductionSnapshotSession lease = ContextProductionSnapshotSession.open(data, mind, 100)) {
+                Map<ContextConnection, List<ContextProductionCapture.Clause>> pairs = lease.inspectTerminalSetPairs(() -> {});
+                assertEquals(1, pairs.size());
+                assertTrue(pairs.get(fathers).isEmpty());
+
+                Path location = directory.resolve("Mothers");
+                try (ContextSnapshot physical = ContextSnapshot.open(location);
+                     SnapshotMindRuntime runtime = SnapshotMindRuntime.open(location,
+                             new RevisionRef(physical.getContextId(), physical.getRevision()), "Mothers")) {
+                    Mind mothers = runtime.getMind();
+                    ContextProductionInventory motherRows = ContextProductionInventory.inspect(mothers, physical.getContextId(),
+                            physical.getRevision(), false, Collections.emptyList(), 100);
+                    ContextProductionSnapshotSession.Inventory inventory = lease.inventory();
+                    assertTrue(ContextTerminalSetFragment.findOpposedApplications(Arrays.asList(mind, mothers),
+                            Arrays.asList(inventory.x, motherRows), () -> {}).isEmpty());
+                    assertEquals(1, ContextTerminalSetFragment.findOpposedApplications(Arrays.asList(mind, fathers.layer(), mothers),
+                            Arrays.asList(inventory.x, inventory.foreign.get(0), motherRows), () -> {}).size());
+                }
+            }
+            org.kanger.exception.StorageLifecycleException rejected = assertThrows(
+                    org.kanger.exception.StorageLifecycleException.class, () -> data.connectContext("Mothers"));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertTrue(rejected.toString().contains("X-anchored composition conflict: Mothers@1"));
+            assertEquals(revision, data.getRevision());
+            assertEquals(1, data.dmzTopology().size());
+            assertSame(fathers, data.dmzTopology().get(0));
+        } finally {
+            close();
+        }
+    }
+
     @Test void pendingSetGroundingChecksAnAnchoredConstructorPremise() throws Exception {
         open("Source");
         try {
