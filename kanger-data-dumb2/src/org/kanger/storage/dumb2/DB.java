@@ -1698,6 +1698,65 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         return bound.snapshot;
     }
 
+    /** Connect-only fallback for audited terminal sets in independent, uninitialized cuts. */
+    private void validateConnectFamily(ConnectionVector candidate) throws Exception {
+        try {
+            validateTopologyFamily(candidate);
+        } catch (org.kanger.exception.ContextProductionCommitException incomplete) {
+            Throwable cause = incomplete.getCause();
+            if (incomplete.getErrorCode() != StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE
+                    || cause == null
+                    || !"Native unordered-set patterns require structured term qualification".equals(cause.getMessage())) {
+                throw incomplete;
+            }
+            try {
+                requireAuditedTerminalConnect(candidate);
+            } catch (IllegalArgumentException | IllegalStateException unsupported) {
+                incomplete.addSuppressed(unsupported);
+                throw incomplete;
+            }
+        }
+    }
+
+    private void requireAuditedTerminalConnect(ConnectionVector candidate) throws Exception {
+        java.util.Map<String, Integer> limits = org.kanger.ContextUniversalCandidateRequest.DEFAULTS;
+        int remaining = limits.get("rows");
+        int[] workBudget = {limits.get("audit")};
+        Runnable work = () -> {
+            if (--workBudget[0] < 0) throw new IllegalStateException("Terminal set connect audit work limit");
+        };
+        RevisionRef source = new RevisionRef(getContextId(), getRevision());
+        try (SnapshotMindRuntime runtime = SnapshotMindRuntime.open(activeLocation(), source, "terminal-set-connect")) {
+            Mind root = runtime.getMind();
+            org.kanger.ContextProductionInventory own = org.kanger.ContextProductionInventory.inspect(root,
+                    source.getContextId(), source.getRevision(), true, java.util.Collections.emptyList(), remaining);
+            remaining -= own.rows.size();
+            org.kanger.ContextTerminalSetFragment.requireLocalForwardCacheCoverage(root, own, work);
+            java.util.List<Mind> members = new java.util.ArrayList<>();
+            java.util.List<org.kanger.ContextProductionInventory> inventories = new java.util.ArrayList<>();
+            int instances = limits.get("instances");
+            for (ContextConnection pin : candidate.getConnections()) {
+                work.run();
+                if (pin.getTrustGroup() != null || !pin.getInitialization().isEmpty())
+                    throw new IllegalStateException("Terminal set connect requires independent uninitialized members");
+                Mind layer = pin.layer();
+                RevisionRef target = pin.getTarget();
+                org.kanger.ContextProductionInventory rows = org.kanger.ContextProductionInventory.inspect(layer,
+                        target.getContextId(), target.getRevision(), false, pin.getInitialization(), remaining);
+                remaining -= rows.rows.size();
+                org.kanger.ContextTerminalSetFragment.requireLocalForwardCacheCoverage(layer, rows, work);
+                if (!org.kanger.ContextTerminalSetFragment.findAuditedCutOppositions(
+                        java.util.Arrays.asList(root, layer), java.util.Arrays.asList(own, rows), instances, work).isEmpty())
+                    throw new IllegalStateException("Terminal set pair has a concrete opposition");
+                members.add(layer);
+                inventories.add(rows);
+            }
+            if (!org.kanger.ContextTerminalSetFragment.findAuditedSourceAnchoredOppositions(
+                    root, own, members, inventories, instances, work).isEmpty())
+                throw new IllegalStateException("Terminal set composition has a concrete Source opposition");
+        }
+    }
+
     @Override
     public synchronized IContextFederation.Connection connectContext(
             String targetLocator) throws Exception {
@@ -1731,7 +1790,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         retiredLayers.add(connection);
         try {
             ConnectionVector candidate = workingConnections.with(connection);
-            validateTopologyFamily(candidate);
+            validateConnectFamily(candidate);
             candidate.prepareCommunes(communeCache);
             PairQualification.CompositionQualification before =
                     PairQualification.qualifyCompositionState(

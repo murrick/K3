@@ -230,6 +230,38 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void optInConnectAdmitsAuditedTerminalFactsAndRefusesAConsumer() throws Exception {
+        create("Mothers", "!mother(Mary,Tom);");
+        create("Consumer", "!@x family(x)->extended([x,x]);");
+        create("Opposed", "!~family([John,Mary,Tom]);");
+        open("Source");
+        String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
+        String prior = System.setProperty(flag, "true");
+        try {
+            assertTrue(mind.compile("!@x @y @z father(x,z), mother(y,z)->family([x,y,z]); !father(John,Tom);"));
+            long revision = data.getRevision();
+            data.connectContext("Mothers");
+            assertEquals(1, data.dmzTopology().size());
+            ContextConnection mothers = data.dmzTopology().get(0);
+            assertEquals(revision, data.getRevision());
+            org.kanger.exception.ContextProductionCommitException unsupported = assertThrows(
+                    org.kanger.exception.ContextProductionCommitException.class, () -> data.connectContext("Consumer"));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, unsupported.getErrorCode());
+            org.kanger.exception.ContextProductionCommitException opposed = assertThrows(
+                    org.kanger.exception.ContextProductionCommitException.class, () -> data.connectContext("Opposed"));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, opposed.getErrorCode());
+            assertTrue(Arrays.stream(opposed.getSuppressed()).anyMatch(failure ->
+                    "Terminal set composition has a concrete Source opposition".equals(failure.getMessage())));
+            assertEquals(1, data.dmzTopology().size());
+            assertSame(mothers, data.dmzTopology().get(0));
+            assertEquals(revision, data.getRevision());
+        } finally {
+            if (prior == null) System.clearProperty(flag);
+            else System.setProperty(flag, prior);
+            close();
+        }
+    }
+
     @Test void terminalTopologyDistinguishesSiblingDisagreementFromSourceOpposition() throws Exception {
         create("Positive", "!p(Marker);");
         create("Negative", "!~p(Marker); !~p([Marker]);");
