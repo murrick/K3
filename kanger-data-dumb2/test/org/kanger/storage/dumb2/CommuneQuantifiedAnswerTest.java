@@ -236,13 +236,16 @@ class CommuneQuantifiedAnswerTest {
         open("Source");
         try {
             assertTrue(mind.compile("!@x @y @z father(x,z), mother(y,z)->family([x,y,z]);"));
+            assertTrue(mind.compile("!@x local(x)->memo([x]); !local(Fresh);"));
             data.connectContext("Fathers");
             long revision = data.getRevision();
             ContextConnection fathers = data.dmzTopology().get(0);
             try (ContextProductionSnapshotSession lease = ContextProductionSnapshotSession.open(data, mind, 100)) {
-                Map<ContextConnection, List<ContextProductionCapture.Clause>> pairs = lease.inspectTerminalSetPairs(() -> {});
-                assertEquals(1, pairs.size());
-                assertTrue(pairs.get(fathers).isEmpty());
+                assertFalse(lease.inventory().x.generated.isEmpty());
+                ContextProductionSnapshotSession.TerminalSetTopology inspection = lease.inspectTerminalSetTopology(() -> {});
+                assertEquals(1, inspection.pairs.size());
+                assertTrue(inspection.pairs.get(fathers).isEmpty());
+                assertTrue(inspection.sourceAnchored.isEmpty());
 
                 Path location = directory.resolve("Mothers");
                 try (ContextSnapshot physical = ContextSnapshot.open(location);

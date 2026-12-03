@@ -71,7 +71,7 @@ public final class ContextTerminalSetFragment {
     }
 
     /** Check stored forward rows against derivations in the same original view. */
-    static void requireLocalForwardCacheCoverage(Mind view, ContextProductionInventory inventory, Runnable work)
+    public static void requireLocalForwardCacheCoverage(Mind view, ContextProductionInventory inventory, Runnable work)
             throws Exception {
         List<ContextProductionCapture.Clause> grounded = groundFromFacts(view, inventory, work);
         for (ContextProductionInventory.Row row : inventory.generated) {
@@ -100,6 +100,12 @@ public final class ContextTerminalSetFragment {
     public static List<ContextProductionCapture.Clause> findOpposedApplications(List<Mind> views,
             List<ContextProductionInventory> inventories, Runnable work) throws Exception {
         return findOppositions(views, inventories, false, work);
+    }
+
+    /** Find explicit fact and forward-head oppositions in one checked cut. */
+    public static List<ContextProductionCapture.Clause> findCutOppositions(List<Mind> views,
+            List<ContextProductionInventory> inventories, Runnable work) throws Exception {
+        return findOppositions(views, inventories, true, work);
     }
 
     private static List<ContextProductionCapture.Clause> findOppositions(List<Mind> views,

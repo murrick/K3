@@ -82,20 +82,44 @@ final class ContextProductionSnapshotSession implements AutoCloseable {
         }
     }
     Inventory inventory() throws Exception { synchronized(provider) { requireCurrent(); return inventory; } }
-    /** Diagnostic only: each independent member is examined with Source in its own cut. */
-    Map<ContextConnection, List<ContextProductionCapture.Clause>> inspectTerminalSetPairs(Runnable work) throws Exception {
+    static final class TerminalSetTopology {
+        final Map<ContextConnection, List<ContextProductionCapture.Clause>> pairs;
+        final List<ContextProductionCapture.Clause> sourceAnchored;
+
+        private TerminalSetTopology(Map<ContextConnection, List<ContextProductionCapture.Clause>> pairs,
+                List<ContextProductionCapture.Clause> sourceAnchored) {
+            this.pairs = Collections.unmodifiableMap(pairs);
+            this.sourceAnchored = sourceAnchored;
+        }
+    }
+
+    /** Diagnose the exact working topology, including pair cuts and the Source-relative composition. */
+    TerminalSetTopology inspectTerminalSetTopology(Runnable work) throws Exception {
         synchronized (provider) {
             requireCurrent();
-            Map<ContextConnection, List<ContextProductionCapture.Clause>> results = new LinkedHashMap<>();
+            ContextTerminalSetFragment.requireLocalForwardCacheCoverage(source, inventory.x, work);
+            Map<ContextConnection, List<ContextProductionCapture.Clause>> pairs = new LinkedHashMap<>();
+            List<Mind> members = new ArrayList<>();
             for (int i = 0; i < topology.size(); i++) {
                 work.run();
                 ContextConnection pin = topology.get(i);
                 requireCurrentMember(pin);
-                results.put(pin, ContextTerminalSetFragment.findOpposedApplications(
-                        Arrays.asList(source, pin.layer()), Arrays.asList(inventory.x, inventory.foreign.get(i)), work));
+                Mind member = pin.layer();
+                members.add(member);
+                ContextProductionInventory rows = inventory.foreign.get(i);
+                ContextTerminalSetFragment.requireLocalForwardCacheCoverage(member, rows, work);
+                pairs.put(pin, ContextTerminalSetFragment.findCutOppositions(
+                        Arrays.asList(source, member), Arrays.asList(inventory.x, rows), work));
             }
+            List<ContextProductionCapture.Clause> anchored = ContextTerminalSetFragment.findSourceAnchoredOppositions(
+                    source, inventory.x, members, inventory.foreign, work);
             requireCurrent();
-            return Collections.unmodifiableMap(results);
+            List<ContextConnection> current = provider.dmzTopology();
+            for (int i = 0; i < topology.size(); i++) {
+                if (topology.get(i) != current.get(i))
+                    throw new IllegalStateException("Connected member changed during terminal topology inspection");
+            }
+            return new TerminalSetTopology(pairs, anchored);
         }
     }
 
