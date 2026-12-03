@@ -51,6 +51,7 @@ public final class ContextSetPatternRunner {
             checkJointSetTargets();
             auditTerminalSetCoverageFromFacts();
             auditTerminalSetCoverageAcrossPair();
+            auditTerminalFactOppositionDelta();
             checkNativeConditionalCollision();
             checkConditionalCollisionCaptureBoundary();
             checkSourcedSetApplications();
@@ -1546,6 +1547,26 @@ public final class ContextSetPatternRunner {
         if (!ContextTerminalSetFragment.findSourceAnchoredOppositions(unrelated, unrelatedRows, pair,
                 java.util.Arrays.asList(sourceRows, opposed), () -> {}).isEmpty())
             throw new AssertionError("Adding an unrelated root must not own an already foreign opposition");
+    }
+
+    private static void auditTerminalFactOppositionDelta() throws Exception {
+        List<Mind> views = new java.util.ArrayList<>();
+        List<ContextProductionInventory> inventories = new java.util.ArrayList<>();
+        for (String declarations : java.util.Arrays.asList(
+                "!p([Marker]);", "!p(Marker);", "!~p(Marker); !~p([Marker]);")) {
+            User user = new User();
+            Mind view = new Mind(user);
+            user.setCurrentMind(view);
+            if (!view.compile(declarations)) throw new AssertionError("Signed fact fixture");
+            inventories.add(ContextProductionInventory.inspect(
+                    view, java.util.UUID.randomUUID(), 1, views.isEmpty(), java.util.Collections.emptyList(), 100));
+            views.add(view);
+        }
+        List<ContextProductionCapture.Clause> delta = ContextTerminalSetFragment.findSourceAnchoredOppositions(
+                views.get(0), inventories.get(0), views.subList(1, 3), inventories.subList(1, 3), () -> {});
+        if (delta.size() != 1 || delta.get(0).literals.size() != 1
+                || delta.get(0).literals.get(0).arguments.get(0).value.getType() != org.kanger.enums.DataType.SET)
+            throw new AssertionError("Only the exact singleton opposition is introduced by Source");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

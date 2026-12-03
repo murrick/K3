@@ -73,7 +73,26 @@ public final class ContextTerminalSetFragment {
     /** Find forward heads contradicted by explicit negative facts in this checked cut. */
     public static List<ContextProductionCapture.Clause> findOpposedApplications(List<Mind> views,
             List<ContextProductionInventory> inventories, Runnable work) throws Exception {
-        List<ContextProductionCapture.Clause> grounded = groundFromFacts(views, inventories, work);
+        return findOppositions(views, inventories, false, work);
+    }
+
+    private static List<ContextProductionCapture.Clause> findOppositions(List<Mind> views,
+            List<ContextProductionInventory> inventories, boolean includeFacts, Runnable work) throws Exception {
+        List<ContextProductionCapture.Clause> grounded = new ArrayList<>(groundFromFacts(views, inventories, work));
+        if (includeFacts) {
+            for (int i = 0; i < views.size(); i++) {
+                Mind view = views.get(i);
+                for (ContextProductionInventory.Row row : inventories.get(i).primary) {
+                    work.run();
+                    Rule rule = (Rule) view.getRules().get(row.nativeRule);
+                    List<Domain> clause = rule.getTree().get(0);
+                    if (clause.size() == 1 && clause.get(0).isAntc()) {
+                        grounded.add(ContextProductionCapture.Clause.instantiateSetClause(
+                                clause, rule, view, Collections.emptyMap(), work));
+                    }
+                }
+            }
+        }
         Map<String, List<List<SemanticTermSnapshot>>> negatives = new HashMap<>();
         for (int i = 0; i < views.size(); i++) {
             addFacts(views.get(i), inventories.get(i), false, negatives, work);
@@ -102,9 +121,9 @@ public final class ContextTerminalSetFragment {
         List<ContextProductionInventory> inventories = new ArrayList<>();
         inventories.add(sourceRows);
         inventories.addAll(memberRows);
-        List<ContextProductionCapture.Clause> complete = findOpposedApplications(views, inventories, work);
+        List<ContextProductionCapture.Clause> complete = findOppositions(views, inventories, true, work);
         if (members.isEmpty()) return complete;
-        List<ContextProductionCapture.Clause> baseline = findOpposedApplications(members, memberRows, work);
+        List<ContextProductionCapture.Clause> baseline = findOppositions(members, memberRows, true, work);
         List<ContextProductionCapture.Clause> introduced = new ArrayList<>();
         for (ContextProductionCapture.Clause clause : complete) {
             ContextProductionCapture.Atom head = positiveHead(clause);
