@@ -254,8 +254,9 @@ class CommuneQuantifiedAnswerTest {
                     ContextProductionSnapshotSession.Inventory inventory = lease.inventory();
                     assertTrue(ContextTerminalSetFragment.findOpposedApplications(Arrays.asList(mind, mothers),
                             Arrays.asList(inventory.x, motherRows), () -> {}).isEmpty());
-                    assertEquals(1, ContextTerminalSetFragment.findOpposedApplications(Arrays.asList(mind, fathers.layer(), mothers),
-                            Arrays.asList(inventory.x, inventory.foreign.get(0), motherRows), () -> {}).size());
+                    assertEquals(1, ContextTerminalSetFragment.findSourceAnchoredOppositions(mind, inventory.x,
+                            Arrays.asList(fathers.layer(), mothers), Arrays.asList(inventory.foreign.get(0), motherRows),
+                            () -> {}).size());
                 }
             }
             org.kanger.exception.StorageLifecycleException rejected = assertThrows(

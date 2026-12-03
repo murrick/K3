@@ -1536,6 +1536,16 @@ public final class ContextSetPatternRunner {
                 pair, java.util.Arrays.asList(sourceRows, opposed), () -> {});
         if (collisions.size() != 1 || !collisions.get(0).equivalent(joined.get(0)))
             throw new AssertionError("Permuting members must still identify the exact opposed clause");
+
+        User unrelatedUser = new User();
+        Mind unrelated = new Mind(unrelatedUser);
+        unrelatedUser.setCurrentMind(unrelated);
+        if (!unrelated.compile("!unrelated(Fresh);")) throw new AssertionError("Foreign baseline fixture");
+        ContextProductionInventory unrelatedRows = ContextProductionInventory.inspect(
+                unrelated, java.util.UUID.randomUUID(), 1, true, java.util.Collections.emptyList(), 100);
+        if (!ContextTerminalSetFragment.findSourceAnchoredOppositions(unrelated, unrelatedRows, pair,
+                java.util.Arrays.asList(sourceRows, opposed), () -> {}).isEmpty())
+            throw new AssertionError("Adding an unrelated root must not own an already foreign opposition");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

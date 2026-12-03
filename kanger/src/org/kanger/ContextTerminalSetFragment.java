@@ -92,6 +92,53 @@ public final class ContextTerminalSetFragment {
         return Collections.unmodifiableList(matches);
     }
 
+    /** Diagnostic delta relative to the same connected views without Source. */
+    public static List<ContextProductionCapture.Clause> findSourceAnchoredOppositions(
+            Mind source, ContextProductionInventory sourceRows, List<Mind> members,
+            List<ContextProductionInventory> memberRows, Runnable work) throws Exception {
+        List<Mind> views = new ArrayList<>();
+        views.add(source);
+        views.addAll(members);
+        List<ContextProductionInventory> inventories = new ArrayList<>();
+        inventories.add(sourceRows);
+        inventories.addAll(memberRows);
+        List<ContextProductionCapture.Clause> complete = findOpposedApplications(views, inventories, work);
+        if (members.isEmpty()) return complete;
+        List<ContextProductionCapture.Clause> baseline = findOpposedApplications(members, memberRows, work);
+        List<ContextProductionCapture.Clause> introduced = new ArrayList<>();
+        for (ContextProductionCapture.Clause clause : complete) {
+            ContextProductionCapture.Atom head = positiveHead(clause);
+            boolean existing = false;
+            for (ContextProductionCapture.Clause old : baseline) {
+                work.run();
+                if (sameGroundAtom(head, positiveHead(old), work)) {
+                    existing = true;
+                    break;
+                }
+            }
+            if (!existing) introduced.add(clause);
+        }
+        for (int i = 0; i < views.size(); i++) {
+            work.run();
+            requireExactInventory(views.get(i), inventories.get(i));
+        }
+        return Collections.unmodifiableList(introduced);
+    }
+
+    private static ContextProductionCapture.Atom positiveHead(ContextProductionCapture.Clause clause) {
+        return clause.literals.stream().filter(atom -> atom.positive).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Grounded terminal rule lost its positive head"));
+    }
+
+    private static boolean sameGroundAtom(ContextProductionCapture.Atom left, ContextProductionCapture.Atom right,
+            Runnable work) {
+        if (!left.predicate.equals(right.predicate) || left.arguments.size() != right.arguments.size()) return false;
+        for (int i = 0; i < left.arguments.size(); i++) {
+            if (!left.arguments.get(i).value.semanticallyEquals(right.arguments.get(i).value, work)) return false;
+        }
+        return true;
+    }
+
     private static boolean hasOpposite(ContextProductionCapture.Atom atom,
             Map<String, List<List<SemanticTermSnapshot>>> negatives, Runnable work) {
         String key = atom.predicate + "(" + atom.arguments.size() + ")";
