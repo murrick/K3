@@ -52,6 +52,7 @@ public final class ContextSetPatternRunner {
             auditTerminalSetCoverageFromFacts();
             auditTerminalSetCoverageAcrossPair();
             auditTerminalFactOppositionDelta();
+            auditTerminalLocalCacheCoverage();
             checkNativeConditionalCollision();
             checkConditionalCollisionCaptureBoundary();
             checkSourcedSetApplications();
@@ -1567,6 +1568,34 @@ public final class ContextSetPatternRunner {
         if (delta.size() != 1 || delta.get(0).literals.size() != 1
                 || delta.get(0).literals.get(0).arguments.get(0).value.getType() != org.kanger.enums.DataType.SET)
             throw new AssertionError("Only the exact singleton opposition is introduced by Source");
+    }
+
+    private static void auditTerminalLocalCacheCoverage() throws Exception {
+        User user = new User();
+        Mind mind = new Mind(user);
+        user.setCurrentMind(mind);
+        if (!mind.compile("!@x source(x)->indexed([x,x]); !source(Marker);"))
+            throw new AssertionError("Terminal cache fixture");
+        java.util.UUID context = java.util.UUID.randomUUID();
+        ContextProductionInventory inventory =
+                ContextProductionInventory.inspect(mind, context, 1, true, java.util.Collections.emptyList(), 100);
+        if (inventory.generated.isEmpty()) throw new AssertionError("Expected a native cached forward conclusion");
+        ContextTerminalSetFragment.requireLocalForwardCacheCoverage(mind, inventory, () -> {});
+        if (!mind.compile("!unrelated(Fresh);")) throw new AssertionError("Unsupported cache fixture");
+        for (IRule item : mind.getRules()) {
+            Rule rule = (Rule) item;
+            if ("!unrelated(Fresh);".equals(rule.getOrigin())) rule.setGenerated(true);
+        }
+        ContextProductionInventory withUnsupported =
+                ContextProductionInventory.inspect(mind, context, 2, true, java.util.Collections.emptyList(), 100);
+        if (withUnsupported.generated.size() != inventory.generated.size() + 1)
+            throw new AssertionError("Expected one additional unsupported cache row");
+        try {
+            ContextTerminalSetFragment.requireLocalForwardCacheCoverage(mind, withUnsupported, () -> {});
+            throw new AssertionError("An unexplained cache row cannot enter terminal qualification");
+        } catch (IllegalStateException expected) {
+            if (!expected.getMessage().contains("lacks a local terminal forward derivation")) throw expected;
+        }
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

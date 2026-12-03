@@ -70,6 +70,32 @@ public final class ContextTerminalSetFragment {
         return Collections.unmodifiableList(result);
     }
 
+    /** Check stored forward rows against derivations in the same original view. */
+    static void requireLocalForwardCacheCoverage(Mind view, ContextProductionInventory inventory, Runnable work)
+            throws Exception {
+        List<ContextProductionCapture.Clause> grounded = groundFromFacts(view, inventory, work);
+        for (ContextProductionInventory.Row row : inventory.generated) {
+            work.run();
+            Rule cached = (Rule) view.getRules().get(row.nativeRule);
+            List<List<Domain>> tree = cached.getTree();
+            if (tree.size() != 1 || tree.get(0).size() != 1 || !tree.get(0).get(0).isAntc())
+                throw new IllegalStateException("Only a positive ground cache row can be justified by terminal forward coverage");
+            ContextProductionCapture.Atom atom = positiveHead(ContextProductionCapture.Clause.instantiateSetClause(
+                    tree.get(0), cached, view, Collections.emptyMap(), work));
+            boolean supported = false;
+            for (ContextProductionCapture.Clause application : grounded) {
+                work.run();
+                if (sameGroundAtom(atom, positiveHead(application), work)) {
+                    supported = true;
+                    break;
+                }
+            }
+            if (!supported)
+                throw new IllegalStateException("Generated row lacks a local terminal forward derivation");
+        }
+        requireExactInventory(view, inventory);
+    }
+
     /** Find forward heads contradicted by explicit negative facts in this checked cut. */
     public static List<ContextProductionCapture.Clause> findOpposedApplications(List<Mind> views,
             List<ContextProductionInventory> inventories, Runnable work) throws Exception {
