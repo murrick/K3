@@ -1525,6 +1525,20 @@ public final class ContextSetPatternRunner {
             throw new AssertionError("Explicit pair cut must join exact facts independent of input order");
 
         List<Mind> pair = java.util.Arrays.asList(source, target);
+        List<ContextProductionInventory> pairRows = java.util.Arrays.asList(sourceRows, targetRows);
+        ContextTerminalSetFragment.auditForwardCoverage(pair, pairRows, joined, 1000, () -> {});
+        try {
+            ContextTerminalSetFragment.auditForwardCoverage(pair, pairRows, java.util.Collections.emptyList(), 1000, () -> {});
+            throw new AssertionError("Independent audit must reject a missing native application");
+        } catch (IllegalStateException expectedFailure) {
+            if (!expectedFailure.getMessage().contains("coverage differs")) throw expectedFailure;
+        }
+        try {
+            ContextTerminalSetFragment.auditForwardCoverage(pair, pairRows, joined, 1, () -> {});
+            throw new AssertionError("Coverage audit must enforce the instance limit");
+        } catch (IllegalStateException expectedFailure) {
+            if (!expectedFailure.getMessage().contains("instance limit")) throw expectedFailure;
+        }
         if (!target.compile("!~family([John,Ivy,Tom]);")) throw new AssertionError("Nonmatching negative fact fixture");
         ContextProductionInventory disjoint = ContextProductionInventory.inspect(
                 target, targetRows.context, 2, false, java.util.Collections.emptyList(), 100);

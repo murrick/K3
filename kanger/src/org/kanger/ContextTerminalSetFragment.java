@@ -70,6 +70,87 @@ public final class ContextTerminalSetFragment {
         return Collections.unmodifiableList(result);
     }
 
+    /** Audit semantic coverage using a fact-value product instead of the premise join. */
+    static void auditForwardCoverage(List<Mind> views, List<ContextProductionInventory> inventories,
+            List<ContextProductionCapture.Clause> observed, int maximumInstances, Runnable work) throws Exception {
+        if (maximumInstances < 1) throw new IllegalArgumentException("Positive coverage instance limit required");
+        requireFactBoundTerminalRules(views, inventories, work);
+        Map<String, List<List<SemanticTermSnapshot>>> facts = new HashMap<>();
+        for (int i = 0; i < views.size(); i++) {
+            addFacts(views.get(i), inventories.get(i), true, facts, work);
+        }
+        List<SemanticTermSnapshot> domain = new ArrayList<>();
+        for (List<List<SemanticTermSnapshot>> tuples : facts.values()) {
+            for (List<SemanticTermSnapshot> tuple : tuples) {
+                work.run();
+                for (SemanticTermSnapshot value : tuple) {
+                    work.run();
+                    boolean known = false;
+                    for (SemanticTermSnapshot old : domain) {
+                        if (old.semanticallyEquals(value, work)) {
+                            known = true;
+                            break;
+                        }
+                    }
+                    if (!known) domain.add(value);
+                }
+            }
+        }
+        if (domain.isEmpty() && !facts.isEmpty())
+            throw new IllegalStateException("Terminal coverage requires a fact value domain");
+        List<ContextProductionCapture.Clause> expected = new ArrayList<>();
+        int remaining = maximumInstances;
+        if (!domain.isEmpty()) {
+            for (int i = 0; i < views.size(); i++) {
+                Mind view = views.get(i);
+                for (ContextProductionInventory.Row row : inventories.get(i).primary) {
+                    work.run();
+                    Rule rule = (Rule) view.getRules().get(row.nativeRule);
+                    List<Domain> branch = rule.getTree().get(0);
+                    if (branch.size() == 1) continue;
+                    if (remaining == 0) throw new IllegalStateException("Terminal coverage instance limit");
+                    List<ContextProductionCapture.Clause> instances = ContextProductionCapture.Clause
+                            .enumerateSetInstances(branch, rule, view, domain, remaining, work);
+                    remaining -= instances.size();
+                    for (ContextProductionCapture.Clause instance : instances) {
+                        work.run();
+                        boolean applicable = true;
+                        for (ContextProductionCapture.Atom atom : instance.literals) {
+                            work.run();
+                            if (!atom.positive && !hasMatchingFact(atom, facts, work)) {
+                                applicable = false;
+                                break;
+                            }
+                        }
+                        if (applicable) expected.add(instance);
+                    }
+                }
+            }
+        }
+        requireClauseCoverage(expected, observed, work);
+        requireClauseCoverage(observed, expected, work);
+        for (int i = 0; i < views.size(); i++) {
+            work.run();
+            requireExactInventory(views.get(i), inventories.get(i));
+        }
+    }
+
+    private static void requireClauseCoverage(List<ContextProductionCapture.Clause> required,
+            List<ContextProductionCapture.Clause> supplied, Runnable work) {
+        for (ContextProductionCapture.Clause clause : required) {
+            work.run();
+            boolean present = false;
+            for (ContextProductionCapture.Clause candidate : supplied) {
+                work.run();
+                if (clause.equivalent(candidate, work)) {
+                    present = true;
+                    break;
+                }
+            }
+            if (!present) throw new IllegalStateException("Terminal forward coverage differs from fact-value audit");
+        }
+    }
+
     /** Check stored forward rows against derivations in the same original view. */
     public static void requireLocalForwardCacheCoverage(Mind view, ContextProductionInventory inventory, Runnable work)
             throws Exception {
@@ -133,7 +214,7 @@ public final class ContextTerminalSetFragment {
         for (ContextProductionCapture.Clause clause : grounded) {
             for (ContextProductionCapture.Atom atom : clause.literals) {
                 work.run();
-                if (atom.positive && hasOpposite(atom, negatives, work)) matches.add(clause);
+                if (atom.positive && hasMatchingFact(atom, negatives, work)) matches.add(clause);
             }
         }
         for (int i = 0; i < views.size(); i++) {
@@ -190,10 +271,10 @@ public final class ContextTerminalSetFragment {
         return true;
     }
 
-    private static boolean hasOpposite(ContextProductionCapture.Atom atom,
-            Map<String, List<List<SemanticTermSnapshot>>> negatives, Runnable work) {
+    private static boolean hasMatchingFact(ContextProductionCapture.Atom atom,
+            Map<String, List<List<SemanticTermSnapshot>>> facts, Runnable work) {
         String key = atom.predicate + "(" + atom.arguments.size() + ")";
-        for (List<SemanticTermSnapshot> fact : negatives.getOrDefault(key, Collections.emptyList())) {
+        for (List<SemanticTermSnapshot> fact : facts.getOrDefault(key, Collections.emptyList())) {
             work.run();
             boolean same = true;
             for (int i = 0; i < fact.size(); i++) {
