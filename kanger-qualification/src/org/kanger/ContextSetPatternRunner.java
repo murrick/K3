@@ -1521,6 +1521,21 @@ public final class ContextSetPatternRunner {
                 || !joined.get(0).literals.stream().anyMatch(atom ->
                         atom.positive && "family".equals(atom.predicate) && expected.semanticallyEquals(atom.arguments.get(0).value)))
             throw new AssertionError("Explicit pair cut must join exact facts independent of input order");
+
+        List<Mind> pair = java.util.Arrays.asList(source, target);
+        if (!target.compile("!~family([John,Ivy,Tom]);")) throw new AssertionError("Nonmatching negative fact fixture");
+        ContextProductionInventory disjoint = ContextProductionInventory.inspect(
+                target, targetRows.context, 2, false, java.util.Collections.emptyList(), 100);
+        if (!ContextTerminalSetFragment.findOpposedApplications(
+                pair, java.util.Arrays.asList(sourceRows, disjoint), () -> {}).isEmpty())
+            throw new AssertionError("Equal-width negative set is not an opposition");
+        if (!target.compile("!~family([Tom,John,Mary]);")) throw new AssertionError("Matching negative fact fixture");
+        ContextProductionInventory opposed = ContextProductionInventory.inspect(
+                target, targetRows.context, 3, false, java.util.Collections.emptyList(), 100);
+        List<ContextProductionCapture.Clause> collisions = ContextTerminalSetFragment.findOpposedApplications(
+                pair, java.util.Arrays.asList(sourceRows, opposed), () -> {});
+        if (collisions.size() != 1 || !collisions.get(0).equivalent(joined.get(0)))
+            throw new AssertionError("Permuting members must still identify the exact opposed clause");
     }
 
     private static Map<String, ContextSetPattern> capturePatterns(Mind mind) throws Exception {

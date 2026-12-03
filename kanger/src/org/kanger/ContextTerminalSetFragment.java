@@ -57,7 +57,7 @@ final class ContextTerminalSetFragment {
         requireFactBoundTerminalRules(views, inventories, work);
         Map<String, List<List<SemanticTermSnapshot>>> facts = new HashMap<>();
         for (int i = 0; i < views.size(); i++) {
-            addPositiveFacts(views.get(i), inventories.get(i), facts, work);
+            addFacts(views.get(i), inventories.get(i), true, facts, work);
         }
         List<ContextProductionCapture.Clause> result = new ArrayList<>();
         for (int i = 0; i < views.size(); i++) {
@@ -70,13 +70,52 @@ final class ContextTerminalSetFragment {
         return Collections.unmodifiableList(result);
     }
 
-    private static void addPositiveFacts(Mind view, ContextProductionInventory inventory,
+    /** Find forward heads contradicted by explicit negative facts in this checked cut. */
+    static List<ContextProductionCapture.Clause> findOpposedApplications(List<Mind> views,
+            List<ContextProductionInventory> inventories, Runnable work) throws Exception {
+        List<ContextProductionCapture.Clause> grounded = groundFromFacts(views, inventories, work);
+        Map<String, List<List<SemanticTermSnapshot>>> negatives = new HashMap<>();
+        for (int i = 0; i < views.size(); i++) {
+            addFacts(views.get(i), inventories.get(i), false, negatives, work);
+        }
+        List<ContextProductionCapture.Clause> matches = new ArrayList<>();
+        for (ContextProductionCapture.Clause clause : grounded) {
+            for (ContextProductionCapture.Atom atom : clause.literals) {
+                work.run();
+                if (atom.positive && hasOpposite(atom, negatives, work)) matches.add(clause);
+            }
+        }
+        for (int i = 0; i < views.size(); i++) {
+            work.run();
+            requireExactInventory(views.get(i), inventories.get(i));
+        }
+        return Collections.unmodifiableList(matches);
+    }
+
+    private static boolean hasOpposite(ContextProductionCapture.Atom atom,
+            Map<String, List<List<SemanticTermSnapshot>>> negatives, Runnable work) {
+        String key = atom.predicate + "(" + atom.arguments.size() + ")";
+        for (List<SemanticTermSnapshot> fact : negatives.getOrDefault(key, Collections.emptyList())) {
+            work.run();
+            boolean same = true;
+            for (int i = 0; i < fact.size(); i++) {
+                if (!atom.arguments.get(i).value.semanticallyEquals(fact.get(i), work)) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) return true;
+        }
+        return false;
+    }
+
+    private static void addFacts(Mind view, ContextProductionInventory inventory, boolean positive,
             Map<String, List<List<SemanticTermSnapshot>>> facts, Runnable work) throws Exception {
         for (ContextProductionInventory.Row row : inventory.primary) {
             work.run();
             Rule rule = (Rule) view.getRules().get(row.nativeRule);
             List<Domain> clause = rule.getTree().get(0);
-            if (clause.size() == 1 && clause.get(0).isAntc()) {
+            if (clause.size() == 1 && clause.get(0).isAntc() == positive) {
                 Domain fact = clause.get(0);
                 List<SemanticTermSnapshot> values = new ArrayList<>();
                 for (IArgument argument : fact.getArguments()) {
