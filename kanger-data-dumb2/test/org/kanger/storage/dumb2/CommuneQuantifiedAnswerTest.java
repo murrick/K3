@@ -230,6 +230,50 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void optInRepinPreservesTheLastAuditedRevisionOnConflict() throws Exception {
+        create("Mothers", "!mother(Mary,Tom);");
+        open("Source");
+        String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
+        String prior = System.setProperty(flag, "true");
+        try {
+            assertTrue(mind.compile("!@x @y @z father(x,z), mother(y,z)->family([x,y,z]); !father(John,Tom);"));
+            data.connectContext("Mothers");
+            long sourceRevision = data.getRevision();
+            long compatible = appendRemote("Mothers", "!mother(Ivy,Ana);");
+            long opposed = appendRemote("Mothers", "!~family([John,Mary,Tom]);");
+            data.switchContextRevision("Mothers", compatible);
+            ContextConnection retained = data.dmzTopology().get(0);
+            assertEquals(compatible, retained.getTarget().getRevision());
+            org.kanger.exception.StorageLifecycleException rejected = assertThrows(
+                    org.kanger.exception.StorageLifecycleException.class,
+                    () -> data.switchContextRevision("Mothers", opposed));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertSame(retained, data.dmzTopology().get(0));
+            assertEquals(sourceRevision, data.getRevision());
+        } finally {
+            if (prior == null) System.clearProperty(flag);
+            else System.setProperty(flag, prior);
+            close();
+        }
+    }
+
+    private long appendRemote(String name, String assertion) throws Exception {
+        User writer = new User();
+        writer.setDatabaseDir(directory + File.separator);
+        DB remote = new DB();
+        remote.init(writer);
+        Mind root = new Mind(writer);
+        writer.setCurrentMind(root);
+        Mind writable = (Mind) root.useStorage(name);
+        writer.setCurrentMind(writable);
+        try {
+            assertTrue(writable.compile(assertion));
+            return remote.getRevision();
+        } finally {
+            writer.setCurrentMind(writable.closeStorage());
+        }
+    }
+
     @Test void optInConnectAdmitsAuditedTerminalFactsAndRefusesAConsumer() throws Exception {
         create("Mothers", "!mother(Mary,Tom);");
         create("Consumer", "!@x family(x)->extended([x,x]);");

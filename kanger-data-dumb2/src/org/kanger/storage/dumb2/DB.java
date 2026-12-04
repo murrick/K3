@@ -1719,8 +1719,8 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         return bound.snapshot;
     }
 
-    /** Connect-only fallback for audited terminal sets in independent, uninitialized cuts. */
-    private void validateConnectFamily(ConnectionVector candidate) throws Exception {
+    /** Pin operation fallback for audited terminal sets in independent, uninitialized cuts. */
+    private void validatePinTopologyFamily(ConnectionVector candidate) throws Exception {
         try {
             validateTopologyFamily(candidate);
         } catch (org.kanger.exception.ContextProductionCommitException incomplete) {
@@ -1731,7 +1731,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
                 throw incomplete;
             }
             try {
-                requireAuditedTerminalConnect(candidate);
+                requireAuditedPublishedTerminalTopology(candidate);
             } catch (IllegalArgumentException | IllegalStateException unsupported) {
                 incomplete.addSuppressed(unsupported);
                 throw incomplete;
@@ -1739,9 +1739,9 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         }
     }
 
-    private void requireAuditedTerminalConnect(ConnectionVector candidate) throws Exception {
+    private void requireAuditedPublishedTerminalTopology(ConnectionVector candidate) throws Exception {
         RevisionRef source = new RevisionRef(getContextId(), getRevision());
-        try (SnapshotMindRuntime runtime = SnapshotMindRuntime.open(activeLocation(), source, "terminal-set-connect")) {
+        try (SnapshotMindRuntime runtime = SnapshotMindRuntime.open(activeLocation(), source, "terminal-set-pin")) {
             requireAuditedTerminalTopology(runtime.getMind(), source, candidate);
         }
     }
@@ -1815,7 +1815,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         retiredLayers.add(connection);
         try {
             ConnectionVector candidate = workingConnections.with(connection);
-            validateConnectFamily(candidate);
+            validatePinTopologyFamily(candidate);
             candidate.prepareCommunes(communeCache);
             PairQualification.CompositionQualification before =
                     PairQualification.qualifyCompositionState(
@@ -1907,7 +1907,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         retiredLayers.add(connection);
         ConnectionVector candidate = workingConnections.with(connection);
         try {
-            validateTopologyFamily(candidate);
+            validatePinTopologyFamily(candidate);
         } catch (Exception rejection) {
             collectAfterRejectedTopologyChange(rejection);
             throw rejection;
