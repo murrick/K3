@@ -255,6 +255,13 @@ class CommuneQuantifiedAnswerTest {
             assertEquals(1, data.dmzTopology().size());
             assertSame(mothers, data.dmzTopology().get(0));
             assertEquals(revision, data.getRevision());
+            long saved = data.saveConnections(mind);
+            assertTrue(saved > revision);
+            close();
+            open("Source");
+            assertEquals(saved, data.getRevision());
+            assertEquals(1, data.dmzTopology().size());
+            assertEquals(mothers.getTarget(), data.dmzTopology().get(0).getTarget());
         } finally {
             if (prior == null) System.clearProperty(flag);
             else System.setProperty(flag, prior);
