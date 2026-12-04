@@ -372,6 +372,32 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void optInPrivateReplayOutsideCoverageRetainsTheTypedRefusal() throws Exception {
+        create("Remote", "!source([Marker],Fresh);");
+        open("Source");
+        String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
+        String prior = System.setProperty(flag, "true");
+        try {
+            assertTrue(mind.compile("!@x pendingOnly(x)->pendingFlat([x,x]);"));
+            data.connectContext("Remote");
+            ContextConnection retained = data.dmzTopology().get(0);
+            long revision = data.getRevision();
+            org.kanger.exception.ContextProductionCommitException rejected = assertThrows(
+                    org.kanger.exception.ContextProductionCommitException.class,
+                    () -> data.applyConnectionCommand(mind, "Remote", "!source(Marker,Fresh);"));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, rejected.getErrorCode());
+            assertTrue(Arrays.stream(rejected.getSuppressed()).anyMatch(failure ->
+                    "Terminal set member replay is outside effective-view coverage".equals(failure.getMessage())));
+            assertSame(retained, data.dmzTopology().get(0));
+            assertTrue(retained.getInitialization().isEmpty());
+            assertEquals(revision, data.getRevision());
+        } finally {
+            if (prior == null) System.clearProperty(flag);
+            else System.setProperty(flag, prior);
+            close();
+        }
+    }
+
     private long appendRemote(String name, String assertion) throws Exception {
         User writer = new User();
         writer.setDatabaseDir(directory + File.separator);

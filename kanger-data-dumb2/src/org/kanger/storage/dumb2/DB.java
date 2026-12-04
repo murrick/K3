@@ -1777,8 +1777,12 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         try (ConnectionRuntime replay = new ConnectionRuntime(pin)) {
             org.kanger.ContextProductionInventory actual = org.kanger.ContextProductionInventory.inspect(
                     replay.mind, expected.context, expected.revision, false, pin.getInitialization(), expected.rows.size());
-            org.kanger.ContextDependentEffectiveViewInspection.verify(
-                    layer, expected, replay.mind, actual, expected.rows.size(), work);
+            try {
+                org.kanger.ContextDependentEffectiveViewInspection.verify(
+                        layer, expected, replay.mind, actual, expected.rows.size(), work);
+            } catch (UnsupportedOperationException unsupported) {
+                throw new IllegalStateException("Terminal set member replay is outside effective-view coverage", unsupported);
+            }
         }
     }
 
