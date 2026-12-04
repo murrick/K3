@@ -22,6 +22,10 @@ public final class ContextDependentEffectiveViewInspection {
         return result;
     }
     public static ContextProductionInventory verify(Mind actual,ContextProductionInventory expected,Mind cold,ContextProductionInventory replay,int maximumRows,int maximumWork)throws Exception{
+        return verify(actual,expected,cold,replay,maximumRows,ContextGroundProductionRounds.budget(maximumWork));
+    }
+    public static ContextProductionInventory verify(Mind actual,ContextProductionInventory expected,
+            Mind cold,ContextProductionInventory replay,int maximumRows,Runnable work)throws Exception{
         if(actual==null||expected==null||cold==null||replay==null||actual==cold||actual.getRules()==cold.getRules())throw new IllegalArgumentException("Distinct actual and independently acquired cold effective views required");
         if(!expected.context.equals(replay.context)||expected.revision!=replay.revision||expected.localX!=replay.localX||!expected.initialization.equals(replay.initialization))throw new IllegalArgumentException("Exact physical pin and complete initialization recipe required");
         if(expected.localX||replay.localX)throw new IllegalArgumentException("Foreign physical effective views required");
@@ -29,7 +33,6 @@ public final class ContextDependentEffectiveViewInspection {
         boolean cached=!expected.generated.isEmpty()||!replay.generated.isEmpty();
         if(cached&&(!DmzTerminalRestriction.activeNoGoods(actual).isEmpty()||!DmzTerminalRestriction.activeNoGoods(cold).isEmpty()))throw new IllegalStateException("Restricted effective cache view is outside cold equivalence scope");
         try{
-            Runnable work=ContextGroundProductionRounds.budget(maximumWork);
             Map<String,Deque<ContextProductionInventory.Row>> left=rows(expected,work),right=rows(replay,work);
             if(expected.primary.size()!=replay.primary.size()||!left.keySet().equals(right.keySet()))throw new IllegalStateException("Different complete effective declarations");
             for(String origin:left.keySet()){

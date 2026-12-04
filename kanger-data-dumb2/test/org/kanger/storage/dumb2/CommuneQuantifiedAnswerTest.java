@@ -284,6 +284,51 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void optInPrivateTerminalEditAuditsAndReplaysTheExactLayer() throws Exception {
+        create("Mothers", "!~family([John,Mary,Tom]);");
+        open("Source");
+        String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
+        String prior = System.setProperty(flag, "true");
+        try {
+            assertTrue(mind.compile("!@x @y @z father(x,z), mother(y,z)->family([x,y,z]); !father(John,Tom);"));
+            data.connectContext("Mothers");
+            long original = data.getRevision();
+            String safe = "!mother(Mary,Ana);";
+            CanonicalCommandProcessor processor = new CanonicalCommandProcessor();
+            CommandParser parser = new CommandParser();
+            processor.execute(parser.parse("ctx ask Mothers " + safe), user);
+            String second = "!mother(Ivy,Bea);";
+            processor.execute(parser.parse("ctx ask Mothers " + second), user);
+            ContextConnection retained = data.dmzTopology().get(0);
+            assertEquals(Arrays.asList(safe, second), retained.getInitialization());
+            org.kanger.exception.ContextProductionCommitException rejected = assertThrows(
+                    org.kanger.exception.ContextProductionCommitException.class,
+                    () -> processor.execute(parser.parse("ctx ask Mothers !mother(Mary,Tom);"), user));
+            assertTrue(Arrays.stream(rejected.getSuppressed()).anyMatch(failure ->
+                    "Terminal set pair has a concrete opposition".equals(failure.getMessage())));
+            assertSame(retained, data.dmzTopology().get(0));
+            assertEquals(original, data.getRevision());
+            long saved = data.saveConnections(mind);
+            close();
+            open("Source");
+            assertEquals(saved, data.getRevision());
+            ContextConnection reopened = data.dmzTopology().get(0);
+            assertEquals(retained.getTarget(), reopened.getTarget());
+            assertEquals(Arrays.asList(safe, second), reopened.getInitialization());
+            assertEquals(Boolean.TRUE, reopened.layer().query("?mother(Mary,Ana);"));
+            assertEquals(Boolean.TRUE, reopened.layer().query("?mother(Ivy,Bea);"));
+            try (SnapshotMindRuntime physical = SnapshotMindRuntime.open(
+                    reopened.getTargetLocation(), reopened.getTarget(), "Mothers")) {
+                assertNotEquals(Boolean.TRUE, physical.getMind().query("?mother(Mary,Ana);"));
+                assertNotEquals(Boolean.TRUE, physical.getMind().query("?mother(Ivy,Bea);"));
+            }
+        } finally {
+            if (prior == null) System.clearProperty(flag);
+            else System.setProperty(flag, prior);
+            close();
+        }
+    }
+
     private long appendRemote(String name, String assertion) throws Exception {
         User writer = new User();
         writer.setDatabaseDir(directory + File.separator);

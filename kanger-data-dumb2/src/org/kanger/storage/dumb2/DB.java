@@ -1732,23 +1732,53 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         return bound.snapshot;
     }
 
-    /** Pin operation fallback for audited terminal sets in independent, uninitialized cuts. */
+    /** Pin operation fallback for audited terminal sets in independent cuts. */
     private void validatePinTopologyFamily(ConnectionVector candidate) throws Exception {
         try {
             validateTopologyFamily(candidate);
         } catch (org.kanger.exception.ContextProductionCommitException incomplete) {
-            Throwable cause = incomplete.getCause();
-            if (incomplete.getErrorCode() != StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE
-                    || cause == null
-                    || !"Native unordered-set patterns require structured term qualification".equals(cause.getMessage())) {
-                throw incomplete;
-            }
+            if (!isTopologySetBindingIncomplete(incomplete)) throw incomplete;
             try {
                 requireAuditedPublishedTerminalTopology(candidate);
             } catch (IllegalArgumentException | IllegalStateException unsupported) {
                 incomplete.addSuppressed(unsupported);
                 throw incomplete;
             }
+        }
+    }
+
+    private static boolean isTopologySetBindingIncomplete(org.kanger.exception.ContextProductionCommitException failure) {
+        Throwable cause = failure.getCause();
+        return failure.getErrorCode() == StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE
+                && cause != null
+                && "Native unordered-set patterns require structured term qualification".equals(cause.getMessage());
+    }
+
+    private void validatePrivateTopologyFamily(Mind source, ConnectionVector candidate) throws Exception {
+        RevisionRef revision = new RevisionRef(getContextId(), getRevision());
+        try {
+            validateTopologyFamily(source, revision, candidate);
+        } catch (org.kanger.exception.ContextProductionCommitException incomplete) {
+            if (!isTopologySetBindingIncomplete(incomplete)) throw incomplete;
+            try {
+                org.kanger.DmzCandidateSession.requireSettledPhysicalQ(source);
+                requireAuditedTerminalTopology(source, revision, candidate);
+            } catch (IllegalArgumentException | IllegalStateException unsupported) {
+                incomplete.addSuppressed(unsupported);
+                throw incomplete;
+            }
+        }
+    }
+
+    private static void requireTerminalMemberReplay(ContextConnection pin, Mind layer,
+            org.kanger.ContextProductionInventory expected, Runnable work) throws Exception {
+        if (pin.getInitialization().isEmpty()) return;
+        for (String command : pin.getInitialization()) work.run();
+        try (ConnectionRuntime replay = new ConnectionRuntime(pin)) {
+            org.kanger.ContextProductionInventory actual = org.kanger.ContextProductionInventory.inspect(
+                    replay.mind, expected.context, expected.revision, false, pin.getInitialization(), expected.rows.size());
+            org.kanger.ContextDependentEffectiveViewInspection.verify(
+                    layer, expected, replay.mind, actual, expected.rows.size(), work);
         }
     }
 
@@ -1776,13 +1806,14 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         int instances = limits.get("instances");
         for (ContextConnection pin : candidate.getConnections()) {
             work.run();
-            if (pin.getTrustGroup() != null || !pin.getInitialization().isEmpty())
-                throw new IllegalStateException("Terminal set topology requires independent uninitialized members");
+            if (pin.getTrustGroup() != null)
+                throw new IllegalStateException("Terminal set topology requires independent members");
             Mind layer = pin.layer();
             RevisionRef target = pin.getTarget();
             org.kanger.ContextProductionInventory rows = org.kanger.ContextProductionInventory.inspect(layer,
                     target.getContextId(), target.getRevision(), false, pin.getInitialization(), remaining);
             remaining -= rows.rows.size();
+            requireTerminalMemberReplay(pin, layer, rows, work);
             org.kanger.ContextTerminalSetFragment.requireLocalForwardCacheCoverage(layer, rows, work);
             if (!org.kanger.ContextTerminalSetFragment.findAuditedCutOppositions(
                     java.util.Arrays.asList(root, layer), java.util.Arrays.asList(own, rows), instances, work).isEmpty())
@@ -2254,7 +2285,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
             candidate.extendLayer(original, command);
             ConnectionVector proposed = workingConnections.with(candidate);
             if (Boolean.getBoolean(ORDINARY_FAMILY_QUALIFICATION)) {
-                validateTopologyFamily((Mind) sourceMind, new RevisionRef(getContextId(), getRevision()), proposed);
+                validatePrivateTopologyFamily((Mind) sourceMind, proposed);
             }
             validateEffectiveConnections((Mind) sourceMind, proposed);
             PairQualification.CompositionQualification before = PairQualification.qualifyCompositionState(
