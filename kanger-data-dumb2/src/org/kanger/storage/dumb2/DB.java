@@ -701,11 +701,21 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
                 try {
                     validatePendingProductionCommit((Mind) proposed);
                 } catch (org.kanger.exception.ContextProductionCommitException failure) {
-                    if (failure.getErrorCode() == StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE) {
-                        // A concrete native pair collision is sufficient to refuse this proposal.
-                        validateEffectivePairs((Mind) proposed, workingConnections);
+                    if (failure.getErrorCode() != StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE)
+                        throw failure;
+                    // Preserve the concrete native pair collision diagnostic when available.
+                    validateEffectivePairs((Mind) proposed, workingConnections);
+                    if (!isPendingSetBindingIncomplete(failure)) throw failure;
+                    int rows = org.kanger.ContextUniversalCandidateRequest.DEFAULTS.get("rows");
+                    try (ContextPendingProductionSnapshotSession lease =
+                                 ContextPendingProductionSnapshotSession.open(this, (Mind) proposed, rows)) {
+                        requireAuditedTerminalTopology((Mind) proposed,
+                                new RevisionRef(getContextId(), getRevision()), workingConnections);
+                        lease.requireCurrent();
+                    } catch (IllegalArgumentException | IllegalStateException unsupported) {
+                        failure.addSuppressed(unsupported);
+                        throw failure;
                     }
-                    throw failure;
                 }
             }
             validateEffectiveConnections((Mind) proposed, workingConnections);
@@ -1525,13 +1535,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         try {
             validateSettledFamily(source);
         } catch (org.kanger.exception.ContextProductionCommitException incomplete) {
-            Throwable cause = incomplete.getCause();
-            String reason = cause == null ? null : cause.getMessage();
-            if (incomplete.getErrorCode() != StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE
-                    || !("Pending X binding incomplete: Native unordered-set patterns require structured term qualification".equals(reason)
-                    || "Pending foreign binding incomplete: Native unordered-set patterns require structured term qualification".equals(reason))) {
-                throw incomplete;
-            }
+            if (!isPendingSetBindingIncomplete(incomplete)) throw incomplete;
             try {
                 org.kanger.DmzCandidateSession.requireSettledPhysicalQ(source);
                 requireAuditedTerminalTopology(source, new RevisionRef(getContextId(), getRevision()), workingConnections);
@@ -1540,6 +1544,15 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
                 throw incomplete;
             }
         }
+    }
+
+    private static boolean isPendingSetBindingIncomplete(org.kanger.exception.ContextProductionCommitException failure) {
+        Throwable cause = failure.getCause();
+        if (failure.getErrorCode() != StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE || cause == null)
+            return false;
+        String reason = cause.getMessage();
+        String setBinding = " binding incomplete: Native unordered-set patterns require structured term qualification";
+        return ("Pending X" + setBinding).equals(reason) || ("Pending foreign" + setBinding).equals(reason);
     }
 
     @Override

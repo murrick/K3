@@ -257,6 +257,33 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void optInTerminalWriteAuditsTheLiveProposalAndPreservesRejectedRevision() throws Exception {
+        create("Mothers", "!mother(Mary,Tom); !~family([John,Mary,Tom]);");
+        open("Source");
+        String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
+        String prior = System.setProperty(flag, "true");
+        try {
+            assertTrue(mind.compile("!@x @y @z father(x,z), mother(y,z)->family([x,y,z]);"));
+            data.connectContext("Mothers");
+            long original = data.getRevision();
+            assertTrue(mind.query("!father(Leo,Ana);", null, false));
+            long accepted = data.getRevision();
+            assertTrue(accepted > original);
+            ContextConnection retained = data.dmzTopology().get(0);
+            org.kanger.exception.StorageLifecycleException rejected = assertThrows(
+                    org.kanger.exception.StorageLifecycleException.class,
+                    () -> mind.query("!father(John,Tom);", null, false));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertEquals(accepted, data.getRevision());
+            assertSame(retained, data.dmzTopology().get(0));
+            assertEquals(Boolean.TRUE, mind.query("?father(Leo,Ana);"));
+        } finally {
+            if (prior == null) System.clearProperty(flag);
+            else System.setProperty(flag, prior);
+            close();
+        }
+    }
+
     private long appendRemote(String name, String assertion) throws Exception {
         User writer = new User();
         writer.setDatabaseDir(directory + File.separator);
