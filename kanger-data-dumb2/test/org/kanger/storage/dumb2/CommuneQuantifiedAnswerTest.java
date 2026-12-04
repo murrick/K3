@@ -329,6 +329,49 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void optInRepinReplaysPrivateFactsBeforeQualifyingTheNewRevision() throws Exception {
+        create("Mothers", "!note(Initial);");
+        open("Source");
+        String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
+        String prior = System.setProperty(flag, "true");
+        try {
+            assertTrue(mind.compile("!@x @y @z father(x,z), mother(y,z)->family([x,y,z]); !father(John,Tom);"));
+            data.connectContext("Mothers");
+            String privateFact = "!mother(Mary,Tom);";
+            new CanonicalCommandProcessor().execute(new CommandParser().parse("ctx ask Mothers " + privateFact), user);
+            long sourceRevision = data.getRevision();
+            long compatible = appendRemote("Mothers", "!note(New);");
+            long opposed = appendRemote("Mothers", "!~family([John,Mary,Tom]);");
+
+            data.switchContextRevision("Mothers", compatible);
+            ContextConnection retained = data.dmzTopology().get(0);
+            assertEquals(compatible, retained.getTarget().getRevision());
+            assertEquals(Collections.singletonList(privateFact), retained.getInitialization());
+
+            org.kanger.exception.StorageLifecycleException rejected = assertThrows(
+                    org.kanger.exception.StorageLifecycleException.class,
+                    () -> data.switchContextCurrent("Mothers"));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertTrue(rejected.toString().contains("Mothers@R" + opposed));
+            assertSame(retained, data.dmzTopology().get(0));
+            assertEquals(sourceRevision, data.getRevision());
+
+            long saved = data.saveConnections(mind);
+            close();
+            open("Source");
+            assertEquals(saved, data.getRevision());
+            ContextConnection reopened = data.dmzTopology().get(0);
+            assertEquals(retained.getTarget(), reopened.getTarget());
+            assertEquals(Collections.singletonList(privateFact), reopened.getInitialization());
+            assertEquals(Boolean.TRUE, reopened.layer().query("?mother(Mary,Tom);"));
+            assertEquals(Boolean.TRUE, reopened.layer().query("?note(New);"));
+        } finally {
+            if (prior == null) System.clearProperty(flag);
+            else System.setProperty(flag, prior);
+            close();
+        }
+    }
+
     private long appendRemote(String name, String assertion) throws Exception {
         User writer = new User();
         writer.setDatabaseDir(directory + File.separator);
