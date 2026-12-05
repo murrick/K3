@@ -779,6 +779,26 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void negativeSetConclusionAlsoConstrainsItsPremise() throws Exception {
+        create("Opposed", "!~blocked(Marker);");
+        open("Source");
+        try {
+            assertTrue(mind.compile("!@x trigger(x)->~signed([x,x]); !signed([Marker,Marker]);"));
+            assertTrue(mind.compile("!@x ~trigger(x)->blocked(x);"));
+            assertEquals(Boolean.FALSE, mind.query("?trigger(Marker);", null, false));
+            assertEquals(Boolean.TRUE, mind.query("?blocked(Marker);", null, false));
+            assertNotEquals(Boolean.FALSE, mind.query("?trigger(Other);", null, false));
+            long revision = data.getRevision();
+            org.kanger.exception.StorageLifecycleException rejected = assertThrows(
+                    org.kanger.exception.StorageLifecycleException.class, () -> data.connectContext("Opposed"));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertEquals(revision, data.getRevision());
+            assertTrue(data.dmzTopology().isEmpty());
+        } finally {
+            close();
+        }
+    }
+
     @Test void splitSetConclusionsCollideOnlyAtMatchingBinding() throws Exception {
         create("Negative", "!@x trigger(x)->~signed([x,x]);");
         open("Source");
