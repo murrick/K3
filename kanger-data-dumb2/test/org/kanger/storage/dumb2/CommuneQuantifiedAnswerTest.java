@@ -440,11 +440,11 @@ class CommuneQuantifiedAnswerTest {
             org.kanger.exception.ContextProductionCommitException unsupported = assertThrows(
                     org.kanger.exception.ContextProductionCommitException.class, () -> data.connectContext("Consumer"));
             assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, unsupported.getErrorCode());
-            org.kanger.exception.ContextProductionCommitException opposed = assertThrows(
-                    org.kanger.exception.ContextProductionCommitException.class, () -> data.connectContext("Opposed"));
-            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, opposed.getErrorCode());
-            assertTrue(Arrays.stream(opposed.getSuppressed()).anyMatch(failure ->
-                    "Terminal set composition has a concrete Source opposition".equals(failure.getMessage())));
+            org.kanger.exception.StorageLifecycleException opposed = assertThrows(
+                    org.kanger.exception.StorageLifecycleException.class, () -> data.connectContext("Opposed"));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, opposed.getErrorCode());
+            assertTrue(opposed.toString().contains("X-anchored composition conflict: Opposed@1"));
+            assertFalse(opposed.getCollisions().isEmpty());
             assertEquals(1, data.dmzTopology().size());
             assertSame(mothers, data.dmzTopology().get(0));
             assertEquals(revision, data.getRevision());
@@ -539,14 +539,9 @@ class CommuneQuantifiedAnswerTest {
             }
             org.kanger.exception.StorageLifecycleException rejected = assertThrows(
                     org.kanger.exception.StorageLifecycleException.class, () -> data.connectContext("Mothers"));
-            if (Boolean.getBoolean("kanger.dumb2.experimental.ordinaryFamilyQualification")) {
-                assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, rejected.getErrorCode());
-                assertTrue(Arrays.stream(rejected.getSuppressed()).anyMatch(failure ->
-                        "Terminal set composition has a concrete Source opposition".equals(failure.getMessage())));
-            } else {
-                assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
-                assertTrue(rejected.toString().contains("X-anchored composition conflict: Mothers@1"));
-            }
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertTrue(rejected.toString().contains("X-anchored composition conflict: Mothers@1"));
+            assertFalse(rejected.getCollisions().isEmpty());
             assertEquals(revision, data.getRevision());
             assertEquals(1, data.dmzTopology().size());
             assertSame(fathers, data.dmzTopology().get(0));

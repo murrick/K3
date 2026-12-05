@@ -1865,7 +1865,6 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         retiredLayers.add(connection);
         try {
             ConnectionVector candidate = workingConnections.with(connection);
-            validatePinTopologyFamily(candidate);
             candidate.prepareCommunes(communeCache);
             PairQualification.CompositionQualification before =
                     PairQualification.qualifyCompositionState(
@@ -1884,6 +1883,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
                                 + displayFederationLocator(connection.getTargetLocation()) + "@" + connection.getTarget().getRevision(),
                         after.introducedCollisionsComparedTo(before));
             }
+            validatePinTopologyFamily(candidate);
             retiredLayers.addAll(workingConnections.getConnections());
             activateConnections(candidate);
             ((User) user).getContextOpinionSession().invalidate();
