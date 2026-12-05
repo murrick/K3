@@ -373,7 +373,7 @@ class CommuneQuantifiedAnswerTest {
     }
 
     @Test void optInPrivateReplayPreservesSetAndScalarFactsAfterReopen() throws Exception {
-        create("Remote", "!source([Marker],Fresh);");
+        create("Remote", "!source([Marker],Fresh); !source(Marker,Other);");
         open("Source");
         String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
         String prior = System.setProperty(flag, "true");
@@ -382,6 +382,7 @@ class CommuneQuantifiedAnswerTest {
             data.connectContext("Remote");
             ContextConnection original = data.dmzTopology().get(0);
             data.applyConnectionCommand(mind, "Remote", "!source(Marker,Fresh);");
+            data.applyConnectionCommand(mind, "Remote", "!~source([Marker],Other);");
             long saved = data.saveConnections(mind);
             close();
             open("Source");
@@ -395,6 +396,9 @@ class CommuneQuantifiedAnswerTest {
             for (Map<String, org.kanger.interfaces.ITerm> row : layer.getValues())
                 values.add(row.get("x").toString());
             assertTrue(values.containsAll(Arrays.asList("[Marker]", "Marker")));
+            assertEquals(Boolean.TRUE, layer.queryCanonical("?~source([Marker],Other);", null, false));
+            assertEquals(Boolean.FALSE, layer.queryCanonical("?source([Marker],Other);", null, false));
+            assertEquals(Boolean.TRUE, layer.queryCanonical("?source(Marker,Other);", null, false));
         } finally {
             if (prior == null) System.clearProperty(flag);
             else System.setProperty(flag, prior);
