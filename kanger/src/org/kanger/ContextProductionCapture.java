@@ -371,7 +371,7 @@ public final class ContextProductionCapture implements AutoCloseable {
                             ITerm term = argument.getValue(mind);
                             if (!SemanticTermSnapshot.isOrdinaryValue(term))
                                 throw new IllegalArgumentException("Ordinary clause constant required");
-                            value = SemanticTermSnapshot.capture(term);
+                            value = SemanticTermSnapshot.capture(term, work);
                             break;
                         default:
                             throw new IllegalArgumentException("Unsupported native clause argument");

@@ -372,7 +372,7 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
-    @Test void optInPrivateReplayOutsideCoverageRetainsTheTypedRefusal() throws Exception {
+    @Test void optInPrivateReplayPreservesSetAndScalarFactsAfterReopen() throws Exception {
         create("Remote", "!source([Marker],Fresh);");
         open("Source");
         String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
@@ -380,17 +380,21 @@ class CommuneQuantifiedAnswerTest {
         try {
             assertTrue(mind.compile("!@x pendingOnly(x)->pendingFlat([x,x]);"));
             data.connectContext("Remote");
-            ContextConnection retained = data.dmzTopology().get(0);
-            long revision = data.getRevision();
-            org.kanger.exception.ContextProductionCommitException rejected = assertThrows(
-                    org.kanger.exception.ContextProductionCommitException.class,
-                    () -> data.applyConnectionCommand(mind, "Remote", "!source(Marker,Fresh);"));
-            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, rejected.getErrorCode());
-            assertTrue(Arrays.stream(rejected.getSuppressed()).anyMatch(failure ->
-                    "Terminal set member replay is outside effective-view coverage".equals(failure.getMessage())));
-            assertSame(retained, data.dmzTopology().get(0));
-            assertTrue(retained.getInitialization().isEmpty());
-            assertEquals(revision, data.getRevision());
+            ContextConnection original = data.dmzTopology().get(0);
+            data.applyConnectionCommand(mind, "Remote", "!source(Marker,Fresh);");
+            long saved = data.saveConnections(mind);
+            close();
+            open("Source");
+            ContextConnection reopened = data.dmzTopology().get(0);
+            assertEquals(original.getTarget(), reopened.getTarget());
+            assertEquals(saved, data.getRevision());
+            Mind layer = reopened.layer();
+            assertEquals(Boolean.TRUE, layer.queryCanonical("?$x source(x,Fresh);", null, false));
+            assertEquals(2, layer.getValues().size());
+            List<String> values = new java.util.ArrayList<>();
+            for (Map<String, org.kanger.interfaces.ITerm> row : layer.getValues())
+                values.add(row.get("x").toString());
+            assertTrue(values.containsAll(Arrays.asList("[Marker]", "Marker")));
         } finally {
             if (prior == null) System.clearProperty(flag);
             else System.setProperty(flag, prior);
