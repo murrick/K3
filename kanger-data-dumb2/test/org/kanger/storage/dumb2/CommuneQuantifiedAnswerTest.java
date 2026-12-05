@@ -850,9 +850,9 @@ class CommuneQuantifiedAnswerTest {
             org.kanger.exception.StorageLifecycleException rejected = assertThrows(
                     org.kanger.exception.StorageLifecycleException.class,
                     () -> mind.query("!@x trigger(x)->~signed([x,x]);", null, false));
-            assertEquals(Boolean.getBoolean("kanger.dumb2.experimental.ordinaryFamilyQualification")
-                    ? org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE
-                    : org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertTrue(rejected.toString().contains("X-anchored composition conflict"));
+            assertFalse(rejected.getCollisions().isEmpty());
             assertEquals(revision, data.getRevision());
             assertEquals(retained, data.dmzTopology());
         } finally {

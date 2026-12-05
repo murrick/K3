@@ -695,6 +695,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         if (validatingCommit || isClosed() || isReadOnly() || workingConnections.isEmpty()) return;
         validatingCommit = true;
         try {
+            boolean nativeQualified = false;
             // Mind verifies that operational refresh and checkpoint preserve primary declarations.
             if (pendingNativeWrite == null && !((Mind) proposed).isOperationalCommit()
                     && Boolean.getBoolean(ORDINARY_FAMILY_QUALIFICATION)) {
@@ -703,8 +704,9 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
                 } catch (org.kanger.exception.ContextProductionCommitException failure) {
                     if (failure.getErrorCode() != StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE)
                         throw failure;
-                    // Preserve the concrete native pair collision diagnostic when available.
-                    validateEffectivePairs((Mind) proposed, workingConnections);
+                    // Native qualification can prove a pair or Source-anchored composition conflict.
+                    validateEffectiveConnections((Mind) proposed, workingConnections);
+                    nativeQualified = true;
                     if (!isPendingSetBindingIncomplete(failure)) throw failure;
                     int rows = org.kanger.ContextUniversalCandidateRequest.DEFAULTS.get("rows");
                     try (ContextPendingProductionSnapshotSession lease =
@@ -718,7 +720,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
                     }
                 }
             }
-            validateEffectiveConnections((Mind) proposed, workingConnections);
+            if (!nativeQualified) validateEffectiveConnections((Mind) proposed, workingConnections);
             if(pendingNativeWrite!=null) pendingNativeWrite.validate((Mind)proposed);
         } finally { validatingCommit = false; }
     }
