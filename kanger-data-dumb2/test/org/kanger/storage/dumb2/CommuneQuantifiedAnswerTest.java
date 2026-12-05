@@ -799,6 +799,67 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void reverseSetConsequenceConflictsAcrossIndependentPinsInEitherOrder() throws Exception {
+        create("Evidence", "!signed([Marker,Marker]);");
+        create("Opposed", "!~blocked(Marker);");
+        create("OtherBinding", "!~blocked(Other);");
+        for (String first : Arrays.asList("Evidence", "Opposed")) {
+            open("Source" + first);
+            try {
+                assertTrue(mind.compile("!@x trigger(x)->~signed([x,x]); !@x ~trigger(x)->blocked(x);"));
+                String second = first.equals("Evidence") ? "Opposed" : "Evidence";
+                if (Boolean.getBoolean("kanger.dumb2.experimental.ordinaryFamilyQualification")) {
+                    long revision = data.getRevision();
+                    org.kanger.exception.StorageLifecycleException incomplete = assertThrows(
+                            org.kanger.exception.StorageLifecycleException.class, () -> data.connectContext(first));
+                    assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, incomplete.getErrorCode());
+                    assertEquals(revision, data.getRevision());
+                    assertTrue(data.dmzTopology().isEmpty());
+                    continue;
+                }
+                data.connectContext(first);
+                long revision = data.getRevision();
+                ContextConnection retained = data.dmzTopology().get(0);
+                org.kanger.exception.StorageLifecycleException rejected = assertThrows(
+                        org.kanger.exception.StorageLifecycleException.class, () -> data.connectContext(second));
+                assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+                assertTrue(rejected.toString().contains("X-anchored composition conflict: " + second + "@1"));
+                assertFalse(rejected.getCollisions().isEmpty());
+                assertEquals(revision, data.getRevision());
+                assertEquals(Collections.singletonList(retained), data.dmzTopology());
+                if (first.equals("Evidence")) {
+                    data.connectContext("OtherBinding");
+                    assertEquals(2, data.dmzTopology().size());
+                }
+            } finally {
+                close();
+            }
+        }
+    }
+
+    @Test void reverseSetConsequenceRefusesAConflictingSourceWrite() throws Exception {
+        create("Evidence", "!signed([Marker,Marker]);");
+        create("Opposed", "!~blocked(Marker);");
+        open("Source");
+        try {
+            assertTrue(mind.compile("!@x ~trigger(x)->blocked(x);"));
+            data.connectContext("Evidence");
+            data.connectContext("Opposed");
+            long revision = data.getRevision();
+            List<ContextConnection> retained = data.dmzTopology();
+            org.kanger.exception.StorageLifecycleException rejected = assertThrows(
+                    org.kanger.exception.StorageLifecycleException.class,
+                    () -> mind.query("!@x trigger(x)->~signed([x,x]);", null, false));
+            assertEquals(Boolean.getBoolean("kanger.dumb2.experimental.ordinaryFamilyQualification")
+                    ? org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE
+                    : org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertEquals(revision, data.getRevision());
+            assertEquals(retained, data.dmzTopology());
+        } finally {
+            close();
+        }
+    }
+
     @Test void splitSetConclusionsCollideOnlyAtMatchingBinding() throws Exception {
         create("Negative", "!@x trigger(x)->~signed([x,x]);");
         open("Source");
