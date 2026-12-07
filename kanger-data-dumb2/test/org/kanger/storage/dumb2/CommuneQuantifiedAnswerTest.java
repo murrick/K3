@@ -301,11 +301,12 @@ class CommuneQuantifiedAnswerTest {
             processor.execute(parser.parse("ctx ask Mothers " + second), user);
             ContextConnection retained = data.dmzTopology().get(0);
             assertEquals(Arrays.asList(safe, second), retained.getInitialization());
-            org.kanger.exception.ContextProductionCommitException rejected = assertThrows(
-                    org.kanger.exception.ContextProductionCommitException.class,
+            org.kanger.exception.ContextPairConflictException rejected = assertThrows(
+                    org.kanger.exception.ContextPairConflictException.class,
                     () -> processor.execute(parser.parse("ctx ask Mothers !mother(Mary,Tom);"), user));
-            assertTrue(Arrays.stream(rejected.getSuppressed()).anyMatch(failure ->
-                    "Terminal set pair has a concrete opposition".equals(failure.getMessage())));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertTrue(rejected.toString().contains("Mothers@1"));
+            assertFalse(rejected.getCollisions().isEmpty());
             assertSame(retained, data.dmzTopology().get(0));
             assertEquals(original, data.getRevision());
             long saved = data.saveConnections(mind);

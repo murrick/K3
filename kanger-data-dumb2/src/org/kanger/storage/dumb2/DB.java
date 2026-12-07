@@ -2290,9 +2290,6 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         try {
             candidate.extendLayer(original, command);
             ConnectionVector proposed = workingConnections.with(candidate);
-            if (Boolean.getBoolean(ORDINARY_FAMILY_QUALIFICATION)) {
-                validatePrivateTopologyFamily((Mind) sourceMind, proposed);
-            }
             validateEffectiveConnections((Mind) sourceMind, proposed);
             PairQualification.CompositionQualification before = PairQualification.qualifyCompositionState(
                     activeLocation(), getRevision(), workingConnections);
@@ -2300,6 +2297,9 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
                     activeLocation(), getRevision(), proposed);
             if (after.introducesNewCollisionComparedTo(before))
                 throw new CommandErrorException("Context layer introduces a new composition conflict");
+            if (Boolean.getBoolean(ORDINARY_FAMILY_QUALIFICATION)) {
+                validatePrivateTopologyFamily((Mind) sourceMind, proposed);
+            }
             retiredLayers.add(original);
             retiredLayers.addAll(workingConnections.getConnections());
             activateConnections(proposed);
