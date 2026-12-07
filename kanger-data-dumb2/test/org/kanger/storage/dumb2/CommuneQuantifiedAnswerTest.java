@@ -407,6 +407,46 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void incompleteTerminalSetSavePreservesTheWorkingAndPublishedTopologies() throws Exception {
+        create("Existing", "!note(Existing);");
+        create("New", "!note(New);");
+        open("Source");
+        String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
+        String prior = System.setProperty(flag, "false");
+        try {
+            assertTrue(mind.compile("!@x source(x)->flat([x]), exact(x);"));
+            data.connectContext("Existing");
+            long published = data.saveConnections(mind);
+            RevisionRef savedPin = data.dmzTopology().get(0).getTarget();
+            data.connectContext("New");
+            List<ContextConnection> working = data.dmzTopology();
+            System.setProperty(flag, "true");
+            org.kanger.exception.ContextProductionCommitException rejected = assertThrows(
+                    org.kanger.exception.ContextProductionCommitException.class, () -> data.saveConnections(mind));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, rejected.getErrorCode());
+            assertEquals(published, data.getRevision());
+            assertTrue(data.federationSnapshot().hasWorkingChanges());
+            assertEquals(working, data.dmzTopology());
+
+            close();
+            open("Source");
+            assertEquals(published, data.getRevision());
+            assertEquals(1, data.dmzTopology().size());
+            assertEquals(savedPin, data.dmzTopology().get(0).getTarget());
+            data.disconnectContext("Existing");
+            long repaired = data.saveConnections(mind);
+            assertTrue(repaired > published);
+            close();
+            open("Source");
+            assertEquals(repaired, data.getRevision());
+            assertTrue(data.dmzTopology().isEmpty());
+        } finally {
+            if (prior == null) System.clearProperty(flag);
+            else System.setProperty(flag, prior);
+            close();
+        }
+    }
+
     private long appendRemote(String name, String assertion) throws Exception {
         User writer = new User();
         writer.setDatabaseDir(directory + File.separator);
