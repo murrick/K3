@@ -414,7 +414,7 @@ class CommuneQuantifiedAnswerTest {
         String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
         String prior = System.setProperty(flag, "false");
         try {
-            assertTrue(mind.compile("!@x source(x)->flat([x]), exact(x);"));
+            assertTrue(mind.compile("!@x trigger(x)->~signed([x,x]);"));
             data.connectContext("Existing");
             long published = data.saveConnections(mind);
             RevisionRef savedPin = data.dmzTopology().get(0).getTarget();
@@ -787,6 +787,7 @@ class CommuneQuantifiedAnswerTest {
 
     @Test void sameConstructorContributionDoesNotCollapseFederatedWriteDecisions() throws Exception {
         create("Negative", "!~exact(Marker);");
+        create("ScalarConsumer", "!@x exact(x)->tracked([x,x]);");
         open("Source");
         try {
             assertTrue(mind.compile("!@x source(x)->flat([x]), exact(x);"));
@@ -796,6 +797,15 @@ class CommuneQuantifiedAnswerTest {
             assertEquals(Boolean.TRUE, mind.query("?exact([Marker]);", null, false));
             long revision = data.getRevision();
             ContextConnection pin = data.dmzTopology().get(0);
+
+            if (Boolean.getBoolean("kanger.dumb2.experimental.ordinaryFamilyQualification")) {
+                org.kanger.exception.ContextProductionCommitException incomplete = assertThrows(
+                        org.kanger.exception.ContextProductionCommitException.class,
+                        () -> data.connectContext("ScalarConsumer"));
+                assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, incomplete.getErrorCode());
+                assertEquals(revision, data.getRevision());
+                assertSame(pin, data.dmzTopology().get(0));
+            }
 
             org.kanger.exception.ContextPairConflictException conflict = assertThrows(
                     org.kanger.exception.ContextPairConflictException.class,

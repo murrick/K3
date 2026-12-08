@@ -38,7 +38,7 @@ public final class ContextTerminalSetFragment {
         for (String input : inputs) {
             work.run();
             if (outputs.contains(input))
-                throw new IllegalStateException("Set-producing predicate is also a premise: " + input);
+                throw new IllegalStateException("Terminal output predicate is also a premise: " + input);
         }
         for (int i = 0; i < views.size(); i++) {
             work.run();
@@ -106,23 +106,24 @@ public final class ContextTerminalSetFragment {
                 for (ContextProductionInventory.Row row : inventories.get(i).primary) {
                     work.run();
                     Rule rule = (Rule) view.getRules().get(row.nativeRule);
-                    List<Domain> branch = rule.getTree().get(0);
-                    if (branch.size() == 1) continue;
-                    if (remaining == 0) throw new IllegalStateException("Terminal coverage instance limit");
-                    List<ContextProductionCapture.Clause> instances = ContextProductionCapture.Clause
-                            .enumerateSetInstances(branch, rule, view, domain, remaining, work);
-                    remaining -= instances.size();
-                    for (ContextProductionCapture.Clause instance : instances) {
-                        work.run();
-                        boolean applicable = true;
-                        for (ContextProductionCapture.Atom atom : instance.literals) {
+                    for (List<Domain> branch : rule.getTree()) {
+                        if (branch.size() == 1) continue;
+                        if (remaining == 0) throw new IllegalStateException("Terminal coverage instance limit");
+                        List<ContextProductionCapture.Clause> instances = ContextProductionCapture.Clause
+                                .enumerateSetInstances(branch, rule, view, domain, remaining, work);
+                        remaining -= instances.size();
+                        for (ContextProductionCapture.Clause instance : instances) {
                             work.run();
-                            if (!atom.positive && !hasMatchingFact(atom, facts, work)) {
-                                applicable = false;
-                                break;
+                            boolean applicable = true;
+                            for (ContextProductionCapture.Atom atom : instance.literals) {
+                                work.run();
+                                if (!atom.positive && !hasMatchingFact(atom, facts, work)) {
+                                    applicable = false;
+                                    break;
+                                }
                             }
+                            if (applicable) expected.add(instance);
                         }
-                        if (applicable) expected.add(instance);
                     }
                 }
             }
@@ -202,7 +203,7 @@ public final class ContextTerminalSetFragment {
                     work.run();
                     Rule rule = (Rule) view.getRules().get(row.nativeRule);
                     List<Domain> clause = rule.getTree().get(0);
-                    if (clause.size() == 1 && clause.get(0).isAntc()) {
+                    if (rule.getTree().size() == 1 && clause.size() == 1 && clause.get(0).isAntc()) {
                         grounded.add(ContextProductionCapture.Clause.instantiateSetClause(
                                 clause, rule, view, Collections.emptyMap(), work));
                     }
@@ -311,7 +312,7 @@ public final class ContextTerminalSetFragment {
             work.run();
             Rule rule = (Rule) view.getRules().get(row.nativeRule);
             List<Domain> clause = rule.getTree().get(0);
-            if (clause.size() == 1 && clause.get(0).isAntc() == positive) {
+            if (rule.getTree().size() == 1 && clause.size() == 1 && clause.get(0).isAntc() == positive) {
                 Domain fact = clause.get(0);
                 List<SemanticTermSnapshot> values = new ArrayList<>();
                 for (IArgument argument : fact.getArguments()) {
@@ -328,27 +329,28 @@ public final class ContextTerminalSetFragment {
         for (ContextProductionInventory.Row row : inventory.primary) {
             work.run();
             Rule rule = (Rule) view.getRules().get(row.nativeRule);
-            List<Domain> clause = rule.getTree().get(0);
-            if (clause.size() == 1) continue;
-            List<Map<Integer, SemanticTermSnapshot>> bindings = Collections.singletonList(Collections.emptyMap());
-            for (Domain premise : clause) {
-                work.run();
-                if (premise.isAntc()) continue;
-                List<List<SemanticTermSnapshot>> tuples =
-                        facts.getOrDefault(premise.getPredicate(view).toString(view), Collections.emptyList());
-                List<Map<Integer, SemanticTermSnapshot>> joined = new ArrayList<>();
-                for (Map<Integer, SemanticTermSnapshot> binding : bindings) {
-                    for (List<SemanticTermSnapshot> tuple : tuples) {
-                        work.run();
-                        Map<Integer, SemanticTermSnapshot> match = matchFact(premise, rule, view, binding, tuple, work);
-                        if (match != null) joined.add(match);
+            for (List<Domain> clause : rule.getTree()) {
+                if (clause.size() == 1) continue;
+                List<Map<Integer, SemanticTermSnapshot>> bindings = Collections.singletonList(Collections.emptyMap());
+                for (Domain premise : clause) {
+                    work.run();
+                    if (premise.isAntc()) continue;
+                    List<List<SemanticTermSnapshot>> tuples =
+                            facts.getOrDefault(premise.getPredicate(view).toString(view), Collections.emptyList());
+                    List<Map<Integer, SemanticTermSnapshot>> joined = new ArrayList<>();
+                    for (Map<Integer, SemanticTermSnapshot> binding : bindings) {
+                        for (List<SemanticTermSnapshot> tuple : tuples) {
+                            work.run();
+                            Map<Integer, SemanticTermSnapshot> match = matchFact(premise, rule, view, binding, tuple, work);
+                            if (match != null) joined.add(match);
+                        }
                     }
+                    bindings = joined;
                 }
-                bindings = joined;
-            }
-            for (Map<Integer, SemanticTermSnapshot> binding : bindings) {
-                work.run();
-                result.add(ContextProductionCapture.Clause.instantiateSetClause(clause, rule, view, binding, work));
+                for (Map<Integer, SemanticTermSnapshot> binding : bindings) {
+                    work.run();
+                    result.add(ContextProductionCapture.Clause.instantiateSetClause(clause, rule, view, binding, work));
+                }
             }
         }
     }
@@ -383,9 +385,20 @@ public final class ContextTerminalSetFragment {
     private static void checkRule(Rule rule, Mind view, Set<String> inputs, Set<String> outputs,
             Runnable work) throws Exception {
         List<List<Domain>> tree = rule.getTree();
-        if (tree.size() != 1 || tree.get(0).isEmpty() || tree.get(0).size() > 8)
-            throw new IllegalStateException("One bounded clause required in terminal set fragment");
-        List<Domain> clause = tree.get(0);
+        if (tree.isEmpty() || tree.size() > 8)
+            throw new IllegalStateException("Bounded clause count required in terminal set fragment");
+        boolean constructor = false;
+        for (List<Domain> clause : tree) {
+            if (clause.isEmpty() || clause.size() > 8 || (tree.size() > 1 && clause.size() == 1))
+                throw new IllegalStateException("Bounded rule clauses required in terminal set fragment");
+            constructor |= checkClause(rule, clause, view, inputs, outputs, work);
+        }
+        if (!constructor && tree.get(0).size() > 1)
+            throw new IllegalStateException("Set-producing declaration required in terminal set fragment");
+    }
+
+    private static boolean checkClause(Rule rule, List<Domain> clause, Mind view, Set<String> inputs,
+            Set<String> outputs, Runnable work) throws Exception {
         Set<Integer> bound = new HashSet<>(), used = new HashSet<>();
         String head = null;
         boolean constructor = false;
@@ -418,9 +431,10 @@ public final class ContextTerminalSetFragment {
                 }
             }
         }
-        if (clause.size() == 1) return;
-        if (head == null || !constructor || !bound.containsAll(used))
+        if (clause.size() == 1) return false;
+        if (head == null || !bound.containsAll(used))
             throw new IllegalStateException("Set head variables must all be bound by factual premises");
         outputs.add(head);
+        return constructor;
     }
 }
