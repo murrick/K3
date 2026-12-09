@@ -1161,6 +1161,52 @@ class CommuneQuantifiedAnswerTest {
                             .collect(java.util.stream.Collectors.toSet()));
         } finally { close(); }
     }
+    @Test void dependentModelCombinesPhysicalMembersInOneTrustCut() throws Exception {
+        String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
+        String prior = System.setProperty(flag, "false");
+        List<ContextConnection> pins = new java.util.ArrayList<>();
+        try {
+            create("Parents", "!@x $y parent(y,x);");
+            create("NoSelf", "!@x ~parent(x,x);");
+            open("Source");
+            assertTrue(mind.compile("!anchor(John);"));
+            Path source = directory.resolve("Source");
+            for (String name : Arrays.asList("Parents", "NoSelf"))
+                pins.add(ConnectionManager.qualifyConnect(source, directory.resolve(name)).withTrustGroup("own"));
+            long revision = data.getRevision();
+            org.kanger.ContextDependentSymbolicCacheSnapshot.Result local =
+                    org.kanger.ContextDependentSymbolicCacheSnapshot.capture(mind, ContextProductionInventory.inspect(
+                            mind, data.getContextId(), revision, true, Collections.emptyList(), 100));
+            assertEquals(org.kanger.ContextDependentSymbolicCacheSnapshot.Status.BOUND, local.status, local.reason);
+            List<org.kanger.ContextDependentSymbolicFamilyInspection.Member> members = new java.util.ArrayList<>();
+            for (ContextConnection pin : pins) {
+                Mind view = pin.layer();
+                org.kanger.ContextDependentSymbolicCacheSnapshot.Result captured =
+                        org.kanger.ContextDependentSymbolicCacheSnapshot.capture(view, ContextProductionInventory.inspect(
+                                view, pin.getTarget().getContextId(), pin.getTarget().getRevision(),
+                                false, pin.getInitialization(), 100));
+                assertEquals(org.kanger.ContextDependentSymbolicCacheSnapshot.Status.BOUND, captured.status, captured.reason);
+                members.add(new org.kanger.ContextDependentSymbolicFamilyInspection.Member(
+                        view, captured.snapshot, pin.getTrustGroup()));
+            }
+            org.kanger.ContextDependentModelSearchInspection.Result model =
+                    org.kanger.ContextDependentSymbolicFamilyInspection.inspect(mind, local.snapshot, members);
+            assertEquals(org.kanger.ContextDependentModelSearchInspection.Status.MODELLED_PENDING,
+                    model.status, () -> model.phase + ": " + model.reason);
+            assertTrue(model.models.containsKey(org.kanger.ContextDependentCutInspection.trusted("own")));
+            for (ContextConnection pin : pins)
+                assertFalse(model.models.containsKey(org.kanger.ContextDependentCutInspection.independent(
+                        pin.getTarget().getContextId())));
+            assertEquals(revision, data.getRevision());
+            assertTrue(data.dmzTopology().isEmpty());
+        } finally {
+            if (prior == null) System.clearProperty(flag);
+            else System.setProperty(flag, prior);
+            for (ContextConnection pin : pins) pin.closeLayer();
+            close();
+        }
+    }
+
     @Test void dependentModelInspectsMinimalMixedPrefixOnAnIndependentPin() throws Exception {
         String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
         String prior = System.setProperty(flag, "false");
