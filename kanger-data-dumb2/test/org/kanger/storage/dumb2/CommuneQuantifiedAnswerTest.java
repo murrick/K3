@@ -1161,6 +1161,37 @@ class CommuneQuantifiedAnswerTest {
                             .collect(java.util.stream.Collectors.toSet()));
         } finally { close(); }
     }
+    @Test void dependentModelInspectsMinimalMixedPrefixOnAnIndependentPin() throws Exception {
+        String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
+        String prior = System.setProperty(flag, "false");
+        try {
+            create("Parents", "!@x $y parent(y,x); !@x ~parent(x,x);");
+            open("Source");
+            assertTrue(mind.compile("!anchor(John);"));
+            data.connectContext("Parents");
+            long revision = data.getRevision();
+            ContextConnection retained = data.dmzTopology().get(0);
+            SymbolicCacheFamilyInspection checked = data.inspectSymbolicCacheFamily(mind);
+            assertEquals(org.kanger.ContextDependentModelSearchInspection.Status.MODELLED_PENDING,
+                    checked.model.status, () -> checked.model.phase + ": " + checked.model.reason);
+            checked.requireCurrentModelled(data, mind);
+            assertEquals(revision, data.getRevision());
+            assertSame(retained, data.dmzTopology().get(0));
+
+            data.disconnectContext("Parents");
+            assertThrows(IllegalStateException.class, () -> checked.requireCurrent(data, mind));
+            data.connectContext("Parents", "own");
+            org.kanger.exception.CommandErrorException grouped = assertThrows(
+                    org.kanger.exception.CommandErrorException.class, () -> data.inspectSymbolicCacheFamily(mind));
+            assertTrue(grouped.toString().contains("direct ungrouped physical connection"));
+            assertEquals(revision, data.getRevision());
+        } finally {
+            if (prior == null) System.clearProperty(flag);
+            else System.setProperty(flag, prior);
+            close();
+        }
+    }
+
     @Test void mixedPrefixConnectionKeepsTheWitnessDependentOnItsUniversal() throws Exception {
         String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
         String prior = System.setProperty(flag, "false");
