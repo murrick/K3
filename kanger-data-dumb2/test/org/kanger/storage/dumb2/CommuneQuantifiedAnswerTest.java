@@ -1317,23 +1317,41 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
-    @Test void dependentConnectStillRefusesAnUnqualifiedMultiClauseOriginal() throws Exception {
-        create("Parents", "!@x $y parent(y,x); !@x ~parent(x,x);");
-        appendRemote("Parents", "!@x (male(x) || female(x)) && ~(male(x) && female(x));");
+    @Test void dependentConnectDistinguishesConjunctiveHeadsDisjunctionAndConstraints() throws Exception {
+        String parents = "!@x $y parent(y,x); !@x ~parent(x,x); ";
+        create("Exclusive", parents + "!@x (male(x) || female(x)) && ~(male(x) && female(x));");
+        create("Conjunctive", parents + "!@x enabled(x)->allowed(x), tracked(x);");
+        create("Split", parents + "!@x enabled(x)->allowed(x); !@x enabled(x)->tracked(x);");
+        create("Disjunctive", parents + "!@x male(x) || female(x);");
+        create("Constraint", parents + "!@x ~(male(x) && female(x));");
         open("Source");
         String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
         String prior = System.setProperty(flag, "true");
         try {
             assertTrue(mind.compile("!anchor(John);"));
             long revision = data.getRevision();
-            org.kanger.exception.ContextProductionCommitException incomplete = assertThrows(
-                    org.kanger.exception.ContextProductionCommitException.class,
-                    () -> data.connectContext("Parents", "own"));
-            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, incomplete.getErrorCode());
-            assertTrue(Arrays.stream(incomplete.getSuppressed()).anyMatch(failure ->
-                    failure.getMessage().contains("Whole ordinary single Horn clause required")));
-            assertEquals(revision, data.getRevision());
-            assertTrue(data.dmzTopology().isEmpty());
+            Map<String, String> refusals = new java.util.LinkedHashMap<>();
+            refusals.put("Exclusive", "Whole ordinary single Horn clause required");
+            refusals.put("Conjunctive", "Whole ordinary single Horn clause required");
+            refusals.put("Disjunctive", "Single positive Horn head required");
+            for (Map.Entry<String, String> refusal : refusals.entrySet()) {
+                org.kanger.exception.ContextProductionCommitException incomplete = assertThrows(
+                        org.kanger.exception.ContextProductionCommitException.class,
+                        () -> data.connectContext(refusal.getKey(), "own"));
+                assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, incomplete.getErrorCode());
+                assertTrue(Arrays.stream(incomplete.getSuppressed()).anyMatch(failure ->
+                        failure.getMessage().contains(refusal.getValue())), () -> refusal.getKey() + ": "
+                        + Arrays.toString(incomplete.getSuppressed()));
+                assertEquals(revision, data.getRevision());
+                assertTrue(data.dmzTopology().isEmpty());
+            }
+            for (String compatible : Arrays.asList("Constraint", "Split")) {
+                data.connectContext(compatible, "own");
+                assertEquals(1, data.dmzTopology().size());
+                assertEquals(revision, data.getRevision());
+                assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
+                data.disconnectContext(compatible);
+            }
         } finally {
             if (prior == null) System.clearProperty(flag);
             else System.setProperty(flag, prior);
