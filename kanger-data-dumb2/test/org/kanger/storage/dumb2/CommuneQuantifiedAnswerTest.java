@@ -1317,6 +1317,36 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void dependentCacheProofRequiresTheClauseOfAMultiClauseProducer() throws Exception {
+        open("Source");
+        try {
+            String declaration = "!@x enabled(x)->allowed(x), tracked(x);";
+            assertTrue(mind.compile(declaration + " !enabled(John);"));
+            ContextProductionInventory inventory = ContextProductionInventory.inspect(
+                    mind, data.getContextId(), data.getRevision(), true, Collections.emptyList(), 100);
+            long producer = originalRule(inventory, declaration);
+            long donor = originalRule(inventory, "!enabled(John);");
+            Set<String> outputs = new HashSet<>();
+            for (ContextProductionInventory.Row row : inventory.generated) {
+                org.kanger.units.Rule result = (org.kanger.units.Rule) mind.getRules().get(row.nativeRule);
+                for (org.kanger.interfaces.ICause cause : result.getCauses()) {
+                    if (cause.getRule(mind).getId() == producer && cause.getDonor(mind) != null
+                            && cause.getDonor(mind).getId() == donor)
+                        outputs.add(result.getDomain().getPredicate(mind).getName(mind));
+                }
+            }
+            assertEquals(new HashSet<>(Arrays.asList("allowed", "tracked")), outputs);
+            org.kanger.ContextDependentCacheProofInspection.Result checked =
+                    org.kanger.ContextDependentCacheProofInspection.inspect(mind, inventory);
+            assertEquals(org.kanger.ContextDependentCacheProofInspection.Status.INCOMPLETE, checked.status);
+            assertTrue(checked.reason.contains("found 2 clauses in " + declaration), checked.reason);
+            assertEquals(inventory.fingerprint, ContextProductionInventory.inspect(
+                    mind, data.getContextId(), data.getRevision(), true, Collections.emptyList(), 100).fingerprint);
+        } finally {
+            close();
+        }
+    }
+
     @Test void dependentConnectDistinguishesConjunctiveHeadsDisjunctionAndConstraints() throws Exception {
         String parents = "!@x $y parent(y,x); !@x ~parent(x,x); ";
         create("Exclusive", parents + "!@x (male(x) || female(x)) && ~(male(x) && female(x));");

@@ -25,8 +25,12 @@ final class NativeDependentProductionRows {
 
     static Clause ordinary(Rule rule, Mind mind, Runnable work) throws Exception {
         work.run();
-        if (rule == null || rule.getTree().size() != 1)
+        if (rule == null)
             throw new IllegalStateException("Whole ordinary single Horn clause required");
+        int clauses = rule.getTree().size();
+        if (clauses != 1)
+            throw new IllegalStateException("Whole ordinary single Horn clause required, found " + clauses
+                    + " clauses in " + rule.getOrigin());
         return ordinaryClause(rule, rule.getTree().get(0), mind, work);
     }
 
