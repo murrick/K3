@@ -1317,6 +1317,30 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void dependentConnectStillRefusesAnUnqualifiedMultiClauseOriginal() throws Exception {
+        create("Parents", "!@x $y parent(y,x); !@x ~parent(x,x);");
+        appendRemote("Parents", "!@x (male(x) || female(x)) && ~(male(x) && female(x));");
+        open("Source");
+        String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
+        String prior = System.setProperty(flag, "true");
+        try {
+            assertTrue(mind.compile("!anchor(John);"));
+            long revision = data.getRevision();
+            org.kanger.exception.ContextProductionCommitException incomplete = assertThrows(
+                    org.kanger.exception.ContextProductionCommitException.class,
+                    () -> data.connectContext("Parents", "own"));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, incomplete.getErrorCode());
+            assertTrue(Arrays.stream(incomplete.getSuppressed()).anyMatch(failure ->
+                    failure.getMessage().contains("Whole ordinary single Horn clause required")));
+            assertEquals(revision, data.getRevision());
+            assertTrue(data.dmzTopology().isEmpty());
+        } finally {
+            if (prior == null) System.clearProperty(flag);
+            else System.setProperty(flag, prior);
+            close();
+        }
+    }
+
     @Test void abstractTruthAndMixedQuantifierCounterexampleMatchCommuneOpinion() throws Exception {
         create("natives", "!@x $y parent(y,x); !@x ~parent(x,x); !@x (male(x) || female(x)) && ~(male(x) && female(x)); !@x @y daughter(x,y) -> female(x), child(x,y); !@x @y son(x,y) -> male(x), child(x,y); !@x @y father(x,y) -> male(x), parent(x,y); !@x @y mother(x,y) -> female(x), parent(x,y); !@x @y child(x,y) -> parent(y,x), (male(x) -> son(x,y)), (female(x) -> daughter(x,y)); !@x @y parent(x,y) -> child(y,x), (male(x) -> father(x,y)), (female(x) -> mother(x,y)); !@x @y ~(parent(x,y), parent(y,x)); !@x @y ($z parent(z,x) && parent(z,y)) && x != y -> sibling(x,y); !@x @y ~(sibling(x,y), parent(x,y)); !@x @y sibling(x,y) -> sibling(y,x); !@x @y ($z parent(x,z), parent(y,z)), x != y -> spouse(x,y) || divorced(x,y);");
         create("facts", "!father(John, Tom); !daughter(Sarah, John); !mother(Mary,Sarah); !child(Tom,Mary); !age(John, 37); !age(Tom, 12); !age(Sarah, 4);");
