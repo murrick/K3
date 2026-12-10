@@ -13,6 +13,10 @@ public final class ContextDependentFamilyOutcome {
     public static String reason(Throwable failure){if(failure==null)return "No failure detail";String message=failure.getMessage();return message==null||message.isEmpty()?failure.toString():message;}
     public static StorageLifecycleException incomplete(String reason,Map<UUID,String> names){return new StorageLifecycleException(StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE,"Symbolic family qualification incomplete: "+readable(reason,names));}
     public static void requireModelled(ContextDependentModelSearchInspection.Result result,Map<UUID,String> names,Map<UUID,ContextProductionInventory> inventories)throws StorageLifecycleException{
+        requireModelled(result,names,inventories,Collections.emptyMap());
+    }
+    public static void requireModelled(ContextDependentModelSearchInspection.Result result, Map<UUID,String> names,
+            Map<UUID,ContextProductionInventory> inventories, Map<UUID,String> trustGroups) throws StorageLifecycleException {
         if(result==null)throw incomplete("No checked family result",names);
         if(names==null||inventories==null)throw incomplete("Exact named physical family manifest required",names);
         if(result.status==ContextDependentModelSearchInspection.Status.REFUTED){
@@ -20,7 +24,27 @@ public final class ContextDependentFamilyOutcome {
         }
         if(result.status!=ContextDependentModelSearchInspection.Status.MODELLED_PENDING)throw incomplete(result.phase+": "+result.reason,names);
         if(result.family==null||result.family.status!=ContextDependentIterationInspection.Status.FIXED_POINT||result.frame==null||result.models.isEmpty()||result.finalObligations!=result.runtimeObligations)throw incomplete("Whole receiving/model/runtime audits required",names);
-        Set<String> expected=new HashSet<>();int local=0;for(Map.Entry<UUID,ContextProductionInventory> entry:inventories.entrySet()){ContextProductionInventory inventory=entry.getValue();if(inventory==null||!entry.getKey().equals(inventory.context)||names.get(entry.getKey())==null||names.get(entry.getKey()).isEmpty())throw incomplete("Exact named physical family manifest required",names);if(inventory.localX){local++;expected.add(ContextDependentCutInspection.local(inventory.context));}else expected.add(ContextDependentCutInspection.independent(inventory.context));}
-        if(local!=1||!result.models.keySet().equals(expected))throw incomplete("Complete independent family model manifest required",names);
+        Set<String> expected = new HashSet<>();
+        int local = 0;
+        if (trustGroups == null || !inventories.keySet().containsAll(trustGroups.keySet()))
+            throw incomplete("Exact TRUST membership required", names);
+        for (Map.Entry<UUID,ContextProductionInventory> entry : inventories.entrySet()) {
+            UUID identity = entry.getKey();
+            ContextProductionInventory inventory = entry.getValue();
+            String group = trustGroups.get(identity);
+            if (inventory == null || !identity.equals(inventory.context) || names.get(identity) == null
+                    || names.get(identity).isEmpty())
+                throw incomplete("Exact named physical family manifest required", names);
+            if (inventory.localX) {
+                if (group != null) throw incomplete("Source cannot belong to a foreign TRUST cut", names);
+                local++;
+                expected.add(ContextDependentCutInspection.local(identity));
+            } else {
+                expected.add(group == null ? ContextDependentCutInspection.independent(identity)
+                        : ContextDependentCutInspection.trusted(group));
+            }
+        }
+        if (local != 1 || !result.models.keySet().equals(expected))
+            throw incomplete("Complete family model manifest required", names);
     }
 }

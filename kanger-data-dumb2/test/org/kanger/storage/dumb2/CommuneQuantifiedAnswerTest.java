@@ -1251,12 +1251,11 @@ class CommuneQuantifiedAnswerTest {
             long revision = data.getRevision();
             data.disconnectContext("Parents");
             System.setProperty(flag, "true");
-            org.kanger.exception.ContextProductionCommitException incomplete = assertThrows(
-                    org.kanger.exception.ContextProductionCommitException.class, () -> data.connectContext("Parents", "own"));
-            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE, incomplete.getErrorCode());
-            assertEquals("Mixed quantifier prefixes require dependency-aware qualification", incomplete.getCause().getMessage());
+            data.connectContext("Parents", "own");
+            assertEquals(Boolean.TRUE, mind.query("?$y parent(y,John);", null, false));
+            assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
             assertEquals(revision, data.getRevision());
-            assertTrue(data.dmzTopology().isEmpty());
+            assertEquals(1, data.dmzTopology().size());
         } finally {
             if (prior == null) System.clearProperty(flag);
             else System.setProperty(flag, prior);
