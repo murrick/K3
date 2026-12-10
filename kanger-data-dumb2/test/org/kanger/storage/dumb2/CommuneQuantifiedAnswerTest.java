@@ -1324,6 +1324,17 @@ class CommuneQuantifiedAnswerTest {
         create("Split", parents + "!@x enabled(x)->allowed(x); !@x enabled(x)->tracked(x);");
         create("Disjunctive", parents + "!@x male(x) || female(x);");
         create("Constraint", parents + "!@x ~(male(x) && female(x));");
+        Path conjunctive = directory.resolve("Conjunctive");
+        try (ContextSnapshot pin = ContextSnapshot.open(conjunctive);
+             SnapshotMindRuntime runtime = SnapshotMindRuntime.open(conjunctive,
+                     new RevisionRef(pin.getContextId(), pin.getRevision()), "Conjunctive")) {
+            Mind view = runtime.getMind();
+            ContextProductionInventory inventory = ContextProductionInventory.inspect(
+                    view, pin.getContextId(), pin.getRevision(), false, Collections.emptyList(), 100);
+            org.kanger.ContextDependentRootCacheInspection.Result replay =
+                    org.kanger.ContextDependentRootCacheInspection.inspect(view, inventory);
+            assertEquals(org.kanger.ContextDependentRootCacheInspection.Status.INSPECTED, replay.status, replay.reason);
+        }
         open("Source");
         String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
         String prior = System.setProperty(flag, "true");
@@ -1331,7 +1342,7 @@ class CommuneQuantifiedAnswerTest {
             assertTrue(mind.compile("!anchor(John);"));
             long revision = data.getRevision();
             Map<String, String> refusals = new java.util.LinkedHashMap<>();
-            refusals.put("Exclusive", "Whole ordinary single Horn clause required");
+            refusals.put("Exclusive", "Single positive Horn head required");
             refusals.put("Conjunctive", "Whole ordinary single Horn clause required");
             refusals.put("Disjunctive", "Single positive Horn head required");
             for (Map.Entry<String, String> refusal : refusals.entrySet()) {

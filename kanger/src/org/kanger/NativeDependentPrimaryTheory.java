@@ -1,7 +1,6 @@
 /* MIT License. Copyright (c) 2026 Dmitry G. Quznetsov. */
 package org.kanger;
 import java.util.*;
-import org.kanger.ContextProductionCapture.Clause;
 import org.kanger.units.Rule;
 
 /** Fresh semantic replay of actual primary declarations; the full physical inventory remains guarded. */
@@ -21,8 +20,7 @@ final class NativeDependentPrimaryTheory {
                 if(NativeDependentProductionRows.unit(nativeRule)){
                     if(!NativePrenexUnitScope.same(NativePrenexUnitScope.observeFactoryRow(row.nativeRule,actual,work),NativePrenexUnitScope.observe(replayed,copy,work),work))throw new IllegalStateException("Chain declaration/native prefix differs");
                 }else{
-                    Clause a=NativeDependentProductionRows.ordinary(nativeRule,actual,work),b=NativeDependentProductionRows.ordinary(replayed,copy,work);
-                    if(!a.equivalent(b,work))throw new IllegalStateException("Chain declaration/native Horn shape differs");
+                    NativeDependentProductionRows.requireSameOrdinaryDeclaration(nativeRule,actual,replayed,copy,work);
                 }
                 ids.put(row.nativeRule,replayed.getId());
             }
