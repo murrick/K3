@@ -22,6 +22,32 @@ public final class ContextDependentTopologyModelRunner {
     private static Mind memory()throws Exception{User u=new User();Mind m=new Mind(u);u.setCurrentMind(m);return m;}
     private static void raw(Mind m,String text)throws Exception{m.compileLine(text,false,new LinkedList<ITerm>());}
     private static SemanticTermSnapshot value(String text)throws Exception{Mind m=memory();Rule r=(Rule)m.compileLine("!value("+text+");",false,new LinkedList<ITerm>());return SemanticTermSnapshot.capture(r.getDomain().get(0).getValue(m));}
+    private static void multiClauseTruth() throws Exception {
+        Mind mind = memory();
+        Rule rule = (Rule) mind.compileLine("!@x enabled(x)->allowed(x), tracked(x);", false, new LinkedList<ITerm>());
+        Map<Signature,Relation> relations = new LinkedHashMap<>();
+        relations.put(new Signature("enabled", 1), new Relation(true, Collections.emptyMap()));
+        relations.put(new Signature("allowed", 1), new Relation(true, Collections.emptyMap()));
+        relations.put(new Signature("tracked", 1), new Relation(true, Collections.emptyMap()));
+        Signature second = null;
+        for (org.kanger.units.Domain domain : rule.getTree().get(1))
+            if (domain.isAntc()) second = new Signature(domain.getPredicate(mind).getName(mind), domain.getRange());
+        require(second != null, "Second native clause has a positive head");
+        relations.put(second, new Relation(false, Collections.emptyMap()));
+        Model incomplete = new Model(Collections.emptyList(), value("9"), relations, Collections.emptyMap());
+        boolean rejected = false;
+        try {
+            ContextDependentModelAudit.requireOrdinaryTruth(rule, mind, incomplete, () -> {});
+        } catch (ContextDependentModelAudit.Rejected expected) {
+            rejected = true;
+        }
+        require(rejected, "Truth of the first Horn clause cannot conceal a false second clause");
+        relations.put(second, new Relation(true, Collections.emptyMap()));
+        Model complete = new Model(Collections.emptyList(), value("9"), relations, Collections.emptyMap());
+        ContextDependentModelAudit.requireOrdinaryTruth(rule, mind, complete, () -> {});
+        require(true, "Both Horn clauses pass the native truth check");
+    }
+
     private static Member member(Mind m,UUID id,long revision,boolean local)throws Exception{return new Member(m,ContextProductionInventory.inspect(m,id,revision,local,Collections.emptyList(),1000));}
     private static ContextDependentIterationInspection.Request iteration(){return new ContextDependentIterationInspection.Request(new ContextDependentReplayInspection.Policy(2000000,1000,1000,64000000,200000),10000,8);}
     private static Model model(Member producer,boolean dependent)throws Exception{
@@ -127,6 +153,7 @@ public final class ContextDependentTopologyModelRunner {
         Member pm=member(p,new UUID(0,6113),1,true),rm=member(r,new UUID(0,6114),1,false);
         Result impossible=inspect(pm,rm,pm,true);
         require(impossible.status!=Status.AUDITED_SUPPLIED,"same-a across-b prohibition cannot receive compatible model verdict");
+        multiClauseTruth();
         System.out.println("CONTEXT_DEPENDENT_TOPOLOGY_MODEL_PASS checks="+checks);
     }
 }

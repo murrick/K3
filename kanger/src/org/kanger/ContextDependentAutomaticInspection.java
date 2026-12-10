@@ -5,7 +5,6 @@ import java.util.*;
 import org.kanger.ContextDependentCutInspection.Member;
 import org.kanger.ContextDependentCutInspection.Cut;
 import org.kanger.ContextProductionCapture.Atom;
-import org.kanger.ContextProductionCapture.Clause;
 import org.kanger.units.Rule;
 import org.kanger.units.Term;
 
@@ -41,8 +40,8 @@ public final class ContextDependentAutomaticInspection {
                         NativePrenexUnitScope prefix=NativePrenexUnitScope.observeFactoryRow(row.nativeRule,member.actual,work);
                         for(NativePrenexUnitScope.Slot slot:prefix.slots){work.run();if(slot.binder<0)point(points,slot.value,limits.cells,work);}
                     }else{
-                        Clause clause=NativeDependentProductionRows.ordinary(rule,member.actual,work);
-                        for(Atom atom:clause.literals)for(ContextProductionCapture.Slot slot:atom.arguments){work.run();if(slot.variable<0)point(points,slot.value,limits.cells,work);}
+                        for (List<org.kanger.units.Domain> branch : rule.getTree())
+                            for(Atom atom:NativeDependentProductionRows.ordinaryClause(rule,branch,member.actual,work).literals)for(ContextProductionCapture.Slot slot:atom.arguments){work.run();if(slot.variable<0)point(points,slot.value,limits.cells,work);}
                     }
                 }
             }

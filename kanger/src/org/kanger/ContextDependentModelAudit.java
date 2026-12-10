@@ -18,11 +18,35 @@ final class ContextDependentModelAudit {
         final Mind owner;final Rule rule;final Source source;final NativePrenexUnitScope prefix;
         Original(Member member,ContextProductionInventory.Row row,Runnable work)throws Exception{
             owner=member.actual;rule=(Rule)owner.getRules().get(row.nativeRule);source=new Source(member.inventory.context,member.inventory.revision,row.nativeRule,member.inventory.localX,"inventory:"+member.inventory.fingerprint);
-            need(rule!=null&&rule.getId()==row.nativeRule&&row.origin.equals(rule.getOrigin())&&!rule.isQuery()&&!rule.isGenerated()&&!rule.isDeleted(owner)&&rule.getTree().size()==1&&!rule.getTree().get(0).isEmpty(),"Whole actual primary single clause required");
-            if(rule.getTree().get(0).size()==1&&rule.getTree().get(0).get(0).isAntc())prefix=NativePrenexUnitScope.observeFactoryRow(row.nativeRule,owner,work);
-            else {prefix=null;int heads=0;for(Domain d:rule.getTree().get(0)){work.run();need(!d.isSystem(owner)&&!d.isCalculated(owner),"Ordinary native model clause required");if(d.isAntc())heads++;for(IArgument a:d.getArguments()){work.run();if(a.getType()==ArgumentType.TVARIABLE)need(((TVariable)a.getObject(owner)).getRuleId()==rule.getId(),"Actual variable owner required");else need(a.getType()==ArgumentType.TERM&&SemanticTermSnapshot.isOrdinaryValue(a.getValue(owner)),"Flat ordinary native model argument required");}}need(heads<=1,"Supported original Horn clause required");}
+            need(rule!=null&&rule.getId()==row.nativeRule&&row.origin.equals(rule.getOrigin())
+                    &&!rule.isQuery()&&!rule.isGenerated()&&!rule.isDeleted(owner),"Whole actual primary rule required");
+            if(NativeDependentProductionRows.unit(rule))
+                prefix=NativePrenexUnitScope.observeFactoryRow(row.nativeRule,owner,work);
+            else {
+                prefix=null;
+                for (List<Domain> clause : rule.getTree()) requireOrdinaryClause(rule,owner,clause,work);
+                need(!rule.getTree().isEmpty(),"Nonempty ordinary original required");
+            }
         }
     }
+    private static void requireOrdinaryClause(Rule rule, Mind owner, List<Domain> clause, Runnable work) throws Exception {
+        need(!clause.isEmpty(),"Nonempty ordinary native model clause required");
+        int heads=0;
+        for (Domain domain : clause) {
+            work.run();
+            need(!domain.isSystem(owner)&&!domain.isCalculated(owner),"Ordinary native model clause required");
+            if(domain.isAntc())heads++;
+            for(IArgument argument:domain.getArguments()){
+                work.run();
+                if(argument.getType()==ArgumentType.TVARIABLE)
+                    need(((TVariable)argument.getObject(owner)).getRuleId()==rule.getId(),"Actual variable owner required");
+                else need(argument.getType()==ArgumentType.TERM&&SemanticTermSnapshot.isOrdinaryValue(argument.getValue(owner)),
+                        "Flat ordinary native model argument required");
+            }
+        }
+        need(heads<=1,"Supported original Horn clause required");
+    }
+
     static final class Rejected extends IllegalStateException {Rejected(String why){super(why);}}
     private static void truth(boolean b,String why){if(!b)throw new Rejected(why);}
     private final Runnable originalBudget,sharedBudget;
@@ -55,7 +79,7 @@ final class ContextDependentModelAudit {
     private static Signature signature(Domain d,Mind m)throws Exception{return new Signature(d.getPredicate(m).getName(m),d.getRange());}
     private static void shape(Original original,Model model,Set<Signature> vocabulary,Set<Function> functions,Runnable work)throws Exception{
         if(original.prefix!=null){NativePrenexUnitScope p=original.prefix;vocabulary.add(new Signature(p.predicate,p.slots.size()));for(int i=0;i<p.binders.size();i++){work.run();if(!p.binders.get(i).universal)functions.add(new Function(original.source,i));}for(NativePrenexUnitScope.Slot s:p.slots){work.run();if(s.binder<0)fixed(model,s.value,work);}return;}
-        for(Domain d:original.rule.getTree().get(0)){work.run();vocabulary.add(signature(d,original.owner));for(IArgument a:d.getArguments()){work.run();if(a.getType()!=ArgumentType.TVARIABLE)fixed(model,SemanticTermSnapshot.capture(a.getValue(original.owner)),work);}}
+        for(List<Domain> clause:original.rule.getTree())for(Domain d:clause){work.run();vocabulary.add(signature(d,original.owner));for(IArgument a:d.getArguments()){work.run();if(a.getType()!=ArgumentType.TVARIABLE)fixed(model,SemanticTermSnapshot.capture(a.getValue(original.owner)),work);}}
     }
     private void shape(Row row,Model model,Set<Signature> vocabulary,Set<Function> functions,Runnable work){
         work.run();need(row!=null&&sources.contains(row.rule)&&row.sources.contains(row.rule)&&!row.sources.isEmpty(),"Actual carrier producer and whole support required");for(Source s:row.sources){work.run();need(sources.contains(s),"Actual whole physical carrier Sources required");}vocabulary.add(new Signature(row.predicate,row.arguments.size()));Deque<TermView> pending=new ArrayDeque<>(row.arguments);Set<TermView> seen=Collections.newSetFromMap(new IdentityHashMap<TermView,Boolean>());
@@ -70,8 +94,17 @@ final class ContextDependentModelAudit {
     }
     private static void original(Original o,Model model,Runnable work)throws Exception{
         if(o.prefix!=null){NativePrenexUnitScope p=o.prefix;Relation r=model.relations.get(new Signature(p.predicate,p.slots.size()));if(r.exceptions.isEmpty()){truth(r.otherwise,"Uniform original positive unit false");return;}List<Long> ids=new ArrayList<>();for(int i=0;i<p.binders.size();i++){work.run();if(p.binders.get(i).universal)ids.add((long)i);}universal(ids,model,work,assignment->{List<Integer> binders=new ArrayList<>();for(int i=0;i<p.binders.size();i++){work.run();NativePrenexUnitScope.Binder b=p.binders.get(i);if(b.universal)binders.add(assignment.get((long)i));else{List<Integer> args=new ArrayList<>();for(int d:b.precedingUniversals){work.run();args.add(binders.get(d));}binders.add(choice(model,new Function(o.source,i),args,work));}}List<Integer> args=new ArrayList<>();for(NativePrenexUnitScope.Slot s:p.slots){work.run();args.add(s.binder<0?fixed(model,s.value,work):binders.get(s.binder));}truth(relation(model,p.predicate,args,work),"Original quantified unit false on named/ALL-other assignment");});return;}
-        List<Domain> clause=o.rule.getTree().get(0);Set<Long> variables=new LinkedHashSet<>();for(Domain d:clause){work.run();Relation r=model.relations.get(signature(d,o.owner));if(r.exceptions.isEmpty()&&r.otherwise==d.isAntc())return;for(IArgument a:d.getArguments()){work.run();if(a.getType()==ArgumentType.TVARIABLE)variables.add(((TVariable)a.getObject(o.owner)).getId());}}
-        universal(new ArrayList<>(variables),model,work,assignment->{boolean yes=false;for(Domain d:clause){List<Integer> tuple=new ArrayList<>();for(IArgument a:d.getArguments()){work.run();tuple.add(a.getType()==ArgumentType.TVARIABLE?assignment.get(((TVariable)a.getObject(o.owner)).getId()):fixed(model,SemanticTermSnapshot.capture(a.getValue(o.owner)),work));}yes|=relation(model,d.getPredicate(o.owner).getName(o.owner),tuple,work)==d.isAntc();}truth(yes,"Original whole clause false on Cartesian named/ALL-other assignment");});
+        requireOrdinaryTruth(o.rule, o.owner, model, work);
+    }
+
+    static void requireOrdinaryTruth(Rule rule, Mind owner, Model model, Runnable work) throws Exception {
+        for (List<Domain> clause : rule.getTree())
+            clauseTruth(clause,owner,model,work);
+    }
+
+    private static void clauseTruth(List<Domain> clause,Mind owner,Model model,Runnable work)throws Exception {
+        Set<Long> variables=new LinkedHashSet<>();for(Domain d:clause){work.run();Relation r=model.relations.get(signature(d,owner));if(r.exceptions.isEmpty()&&r.otherwise==d.isAntc())return;for(IArgument a:d.getArguments()){work.run();if(a.getType()==ArgumentType.TVARIABLE)variables.add(((TVariable)a.getObject(owner)).getId());}}
+        universal(new ArrayList<>(variables),model,work,assignment->{boolean yes=false;for(Domain d:clause){List<Integer> tuple=new ArrayList<>();for(IArgument a:d.getArguments()){work.run();tuple.add(a.getType()==ArgumentType.TVARIABLE?assignment.get(((TVariable)a.getObject(owner)).getId()):fixed(model,SemanticTermSnapshot.capture(a.getValue(owner)),work));}yes|=relation(model,d.getPredicate(owner).getName(owner),tuple,work)==d.isAntc();}truth(yes,"Original whole clause false on Cartesian named/ALL-other assignment");});
     }
     int original()throws Exception{Runnable work=originalBudget;int count=0;for(String cut:originals.keySet())for(Original o:originals.get(cut)){interrupt();work.run();original(o,request.models.get(cut),work);count++;}return count;}
     private static int value(TermView root,Model model,Map<Integer,Integer> variables,Runnable work){IdentityHashMap<TermView,Integer> values=new IdentityHashMap<>();Deque<TermView> pending=new ArrayDeque<>();pending.push(root);while(!pending.isEmpty()){work.run();TermView t=pending.peek();if(values.containsKey(t)){pending.pop();continue;}if(t.kind==ContextDependentProductionInspection.Kind.VARIABLE){Integer v=variables.get(t.variable);need(v!=null,"Every final variable assignment required");values.put(t,v);pending.pop();}else if(t.kind==ContextDependentProductionInspection.Kind.VALUE){values.put(t,fixed(model,t.value,work));pending.pop();}else{boolean ready=true;for(TermView child:t.arguments){work.run();if(!values.containsKey(child)){pending.push(child);ready=false;break;}}if(ready){List<Integer> args=new ArrayList<>();for(TermView child:t.arguments){work.run();args.add(values.get(child));}values.put(t,choice(model,new Function(t.symbolSource,t.binder),args,work));pending.pop();}}}return values.get(root);}
