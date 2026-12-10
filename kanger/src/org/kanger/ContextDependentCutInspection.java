@@ -35,9 +35,10 @@ public final class ContextDependentCutInspection {
         public static Donor product(int index){if(index<0)throw new IllegalArgumentException("Earlier product index required");return new Donor(null,index);}
     }
     public static final class Step {
-        public final Ref rule;public final List<Donor> donors;public final int retainedLiteral;
+        public final Ref rule;public final List<Donor> donors;public final int clauseIndex, retainedLiteral;
         public Step(Ref rule,List<Donor> donors){this(rule,-1,donors);}
-        public Step(Ref rule,int retainedLiteral,List<Donor> donors){if(rule==null||retainedLiteral< -1||donors==null)throw new IllegalArgumentException("Whole physical clause required");List<Donor> copy=new ArrayList<>(donors);if(copy.contains(null))throw new IllegalArgumentException("Exact donors required");this.rule=rule;this.retainedLiteral=retainedLiteral;this.donors=Collections.unmodifiableList(copy);}
+        public Step(Ref rule,int retainedLiteral,List<Donor> donors){this(rule,-1,retainedLiteral,donors);}
+        public Step(Ref rule,int clauseIndex,int retainedLiteral,List<Donor> donors){if(rule==null||clauseIndex< -1||retainedLiteral< -1||donors==null)throw new IllegalArgumentException("Whole physical clause required");List<Donor> copy=new ArrayList<>(donors);if(copy.contains(null))throw new IllegalArgumentException("Exact donors required");this.rule=rule;this.clauseIndex=clauseIndex;this.retainedLiteral=retainedLiteral;this.donors=Collections.unmodifiableList(copy);}
     }
     public static final class Request {
         public final Policy policy;public final int capacity;public final Map<String,List<Step>> recipes;public final boolean signed;
@@ -60,7 +61,7 @@ public final class ContextDependentCutInspection {
         List<Member> members=new ArrayList<>();members.add(x);members.addAll(foreign);Map<Ref,Long> keys=new LinkedHashMap<>();long next=0;
         for(Member member:members)if(!member.inventory.dependentPrimaryView())throw new IllegalStateException("Whole verified primary projection required");
         for(Member member:members)for(ContextProductionInventory.Row row:member.inventory.primary)keys.put(new Ref(member.inventory.context,row.nativeRule),next++);
-        List<ContextDependentProductionInspection.Step> steps=new ArrayList<>();for(Step step:supplied){List<ContextDependentProductionInspection.Donor> donors=new ArrayList<>();for(Donor donor:step.donors)donors.add(donor.original==null?ContextDependentProductionInspection.Donor.product(donor.product):ContextDependentProductionInspection.Donor.original(key(keys,donor.original)));steps.add(new ContextDependentProductionInspection.Step(key(keys,step.rule),step.retainedLiteral,donors));}
+        List<ContextDependentProductionInspection.Step> steps=new ArrayList<>();for(Step step:supplied){List<ContextDependentProductionInspection.Donor> donors=new ArrayList<>();for(Donor donor:step.donors)donors.add(donor.original==null?ContextDependentProductionInspection.Donor.product(donor.product):ContextDependentProductionInspection.Donor.original(key(keys,donor.original)));steps.add(new ContextDependentProductionInspection.Step(key(keys,step.rule),step.clauseIndex,step.retainedLiteral,donors));}
         ContextDependentProductionInspection.Request recipe=new ContextDependentProductionInspection.Request(request.policy,request.capacity,steps,request.signed);
         return ContextDependentProductionInspection.inspectCut(project(members,request.policy),project(members,request.policy),identity,recipe);
     }

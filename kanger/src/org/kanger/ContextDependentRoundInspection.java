@@ -22,8 +22,9 @@ public final class ContextDependentRoundInspection {
         public static Donor earlier(int index){if(index<0)throw new IllegalArgumentException("Earlier local step required");return new Donor(null,null,index);}
     }
     public static final class Step {
-        public final Ref rule;public final int retainedLiteral;public final List<Donor> donors;
-        public Step(Ref rule,int retainedLiteral,List<Donor> donors){if(rule==null||retainedLiteral< -1||donors==null||donors.contains(null))throw new IllegalArgumentException("Whole producer and exact donors required");this.rule=rule;this.retainedLiteral=retainedLiteral;this.donors=Collections.unmodifiableList(new ArrayList<>(donors));}
+        public final Ref rule;public final int clauseIndex, retainedLiteral;public final List<Donor> donors;
+        public Step(Ref rule,int retainedLiteral,List<Donor> donors){this(rule,-1,retainedLiteral,donors);}
+        public Step(Ref rule,int clauseIndex,int retainedLiteral,List<Donor> donors){if(rule==null||clauseIndex< -1||retainedLiteral< -1||donors==null||donors.contains(null))throw new IllegalArgumentException("Whole producer and exact donors required");this.rule=rule;this.clauseIndex=clauseIndex;this.retainedLiteral=retainedLiteral;this.donors=Collections.unmodifiableList(new ArrayList<>(donors));}
     }
     public static final class Round {
         public final Map<String,List<Step>> recipes;
@@ -122,7 +123,7 @@ public final class ContextDependentRoundInspection {
                         remainingScratch = reserveScratch(remainingScratch, 1L + step.donors.size());
                         work.run();Long producer=keys.get(step.rule);if(producer==null||!active.get(cut).contains(producer))throw new IllegalArgumentException("Producer is outside exact cut");List<ContextDependentProductionInspection.Donor> donors=new ArrayList<>();
                         for(Donor donor:step.donors){work.run();if(donor.original!=null){Long id=keys.get(donor.original);if(id==null||!active.get(cut).contains(id))throw new IllegalArgumentException("Sibling original is not common knowledge");donors.add(ContextDependentProductionInspection.Donor.original(id));}else{Integer id;if(donor.carried!=null){id=indices.get(donor.carried);if(donor.carried.round>=r||id==null||!pool.contains(id))throw new IllegalArgumentException("Donor must be visible at previous barrier");}else{if(donor.earlier>=made.size())throw new IllegalArgumentException("Only earlier steps of this cut");id=indices.get(made.get(donor.earlier));}donors.add(ContextDependentProductionInspection.Donor.product(id));}}
-                        if(history.size()==request.policy.steps)throw new IllegalStateException("Whole transport proof history limit");int index=history.size();history.add(new ContextDependentProductionInspection.Step(producer,step.retainedLiteral,donors));Ticket ticket=new Ticket(r,cut,made.size());made.add(ticket);indices.put(ticket,index);pool.add(index);
+                        if(history.size()==request.policy.steps)throw new IllegalStateException("Whole transport proof history limit");int index=history.size();history.add(new ContextDependentProductionInspection.Step(producer,step.clauseIndex,step.retainedLiteral,donors));Ticket ticket=new Ticket(r,cut,made.size());made.add(ticket);indices.put(ticket,index);pool.add(index);
                     }
                 }
                 // All cuts receive the same PREVIOUS common barrier. Same-round sibling steps remain invisible.
@@ -183,7 +184,7 @@ public final class ContextDependentRoundInspection {
                     work.run();Set<Integer> pool=new LinkedHashSet<>();for(Map.Entry<Ticket,Integer> old:indices.entrySet())if(common.contains(old.getKey())||old.getKey().cut.equals(cut))pool.add(old.getValue());
                     ContextDependentProductionInspection.Request input=new ContextDependentProductionInspection.Request(request.policy,request.capacity,history,true);
                     List<ContextDependentProductionInspection.Step> found=ContextDependentProductionInspection.discoverTransport(project(members,request.policy),project(members,request.policy),"discovery:"+request.rounds.size()+":"+cut,input,active.get(cut),pool);total+=found.size();if(total>request.policy.steps)throw new IllegalStateException("Whole next barrier recipe limit");List<Step> steps=new ArrayList<>();
-                    for(ContextDependentProductionInspection.Step step:found){List<Donor> donors=new ArrayList<>();for(ContextDependentProductionInspection.Donor d:step.donors)donors.add(d.original?Donor.original(originals.get(d.reference)):Donor.carried(tickets.get((int)d.reference)));steps.add(new Step(originals.get(step.rule),step.retainedLiteral,donors));}recipes.put(cut,steps);
+                    for(ContextDependentProductionInspection.Step step:found){List<Donor> donors=new ArrayList<>();for(ContextDependentProductionInspection.Donor d:step.donors)donors.add(d.original?Donor.original(originals.get(d.reference)):Donor.carried(tickets.get((int)d.reference)));steps.add(new Step(originals.get(step.rule),step.clauseIndex,step.retainedLiteral,donors));}recipes.put(cut,steps);
                 }
                 Round nextRound=new Round(recipes);List<Round> complete=new ArrayList<>(request.rounds);complete.add(nextRound);Result checked=inspect(x,supplied,new Request(request.policy,request.capacity,complete));return new Outcome(null,new Discovery(nextRound,checked,request.policy.work,request.capacity));
             }

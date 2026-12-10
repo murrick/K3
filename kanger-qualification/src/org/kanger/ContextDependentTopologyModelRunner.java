@@ -22,6 +22,31 @@ public final class ContextDependentTopologyModelRunner {
     private static Mind memory()throws Exception{User u=new User();Mind m=new Mind(u);u.setCurrentMind(m);return m;}
     private static void raw(Mind m,String text)throws Exception{m.compileLine(text,false,new LinkedList<ITerm>());}
     private static SemanticTermSnapshot value(String text)throws Exception{Mind m=memory();Rule r=(Rule)m.compileLine("!value("+text+");",false,new LinkedList<ITerm>());return SemanticTermSnapshot.capture(r.getDomain().get(0).getValue(m));}
+    private static void receiveSignedClausesAcrossCuts() throws Exception {
+        Mind source = memory(), evidence = memory();
+        raw(source,"!@x enabled(x)->allowed(x), tracked(x);");
+        raw(evidence,"!enabled(John);");
+        Member local = member(source,new UUID(0,6116),1,true);
+        Member foreign = member(evidence,new UUID(0,6117),1,false);
+        Cut cut = new Cut(null,Collections.singletonList(foreign));
+        ContextDependentIterationInspection.Result result =
+                ContextDependentIterationInspection.inspect(local,Collections.singletonList(cut),iteration());
+        require(result.status==ContextDependentIterationInspection.Status.FIXED_POINT,
+                "Multi-clause receiving rounds reach a checked fixed point: "+result.reason);
+        Set<Integer> branches = new HashSet<>();
+        for (ContextDependentRoundInspection.Round round : result.history)
+            for (ContextDependentRoundInspection.Step step : round.recipes.get(cut.key))
+                branches.add(step.clauseIndex);
+        require(branches.equals(new HashSet<>(Arrays.asList(0,1))),
+                "Across-cut history retains the two native clause positions");
+        ContextDependentRoundInspection.Barrier last = result.checked.barriers.get(result.checked.barriers.size()-1);
+        Set<String> carried = new HashSet<>();
+        for (ContextDependentRoundInspection.Ticket ticket : last.common)
+            carried.add(last.observed.get(ticket).predicate);
+        require(carried.containsAll(Arrays.asList("allowed","tracked")),
+                "Checked receiving barrier reconstructs both Source-anchored products");
+    }
+
     private static void discoverSignedClauses() throws Exception {
         Mind mind = memory();
         Rule rule = (Rule) mind.compileLine("!@x enabled(x)->allowed(x), tracked(x);", false, new LinkedList<ITerm>());
@@ -176,6 +201,7 @@ public final class ContextDependentTopologyModelRunner {
         require(impossible.status!=Status.AUDITED_SUPPLIED,"same-a across-b prohibition cannot receive compatible model verdict");
         multiClauseTruth();
         discoverSignedClauses();
+        receiveSignedClausesAcrossCuts();
         System.out.println("CONTEXT_DEPENDENT_TOPOLOGY_MODEL_PASS checks="+checks);
     }
 }

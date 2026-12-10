@@ -201,14 +201,7 @@ public final class ContextDependentProductionInspection {
                     if(NativeDependentProductionRows.unit(rule)) root=arena.capture(rule);
                     else if (rule.getTree().size()>1
                             && (discoverBranches || request.steps.stream().anyMatch(step -> step.rule==row.getKey() && step.clauseIndex>=0))) {
-                        List<Clause> clauses=new ArrayList<>();
-                        for (List<org.kanger.units.Domain> branch : rule.getTree()) {
-                            Clause checked=NativeDependentProductionRows.ordinaryClause(rule,branch,projection.mind,work);
-                            if (checked.literals.size()<2 || checked.literals.stream().noneMatch(atom -> atom.positive))
-                                throw new IllegalStateException("Explicit branch replay requires positive Horn rules in every clause");
-                            clauses.add(checked);
-                        }
-                        branched.put(row.getKey(),clauses);
+                        loadBranches(row.getKey(),rule,projection.mind);
                     } else clause=NativeDependentProductionRows.ordinary(rule,projection.mind,work);
                     entries.put(row.getKey(),new Entry(rule,projection.mind,rule.getId(),source,root,clause));
                 }
@@ -229,13 +222,25 @@ public final class ContextDependentProductionInspection {
                     if(nativeView.rows.size()!=part.original.primary.size()||nativeView.primary.size()!=nativeView.rows.size())throw new IllegalStateException("Different complete physical cut projection");guards.add(nativeView);
                     for(ContextProductionInventory.Row row:part.original.primary){work.run();Long id=part.projection.mapping.get(row.nativeRule);if(id==null)throw new IllegalStateException("Missing physical original mapping");Rule rule=(Rule)part.projection.mind.getRules().get(id);
                         Source source=new Source(part.original.context,part.original.revision,row.nativeRule,part.original.localX,"inventory:"+part.original.fingerprint);if(!distinct.add(source))throw new IllegalStateException("Repeated physical original");
-                        sources.put(key,source);ordinals.put(key,ordinals.size());Root root=null;Clause clause=null;if(NativeDependentProductionRows.unit(rule))root=arena.captureFrom(part.projection.mind,rule,key);else clause=NativeDependentProductionRows.ordinary(rule,part.projection.mind,work);
+                        sources.put(key,source);ordinals.put(key,ordinals.size());Root root=null;Clause clause=null;if(NativeDependentProductionRows.unit(rule))root=arena.captureFrom(part.projection.mind,rule,key);else if(request.signed&&rule.getTree().size()>1)loadBranches(key,rule,part.projection.mind);
+                        else clause=NativeDependentProductionRows.ordinary(rule,part.projection.mind,work);
                         entries.put(key,new Entry(rule,part.projection.mind,key,source,root,clause));key++;
                     }
                 }
                 current();
             }catch(Exception failure){arena.close();throw failure;}
         }
+        private void loadBranches(long key, Rule rule, Mind owner) throws Exception {
+            List<Clause> clauses=new ArrayList<>();
+            for (List<org.kanger.units.Domain> branch : rule.getTree()) {
+                Clause checked=NativeDependentProductionRows.ordinaryClause(rule,branch,owner,work);
+                if (checked.literals.size()<2 || checked.literals.stream().noneMatch(atom -> atom.positive))
+                    throw new IllegalStateException("Explicit branch replay requires positive Horn rules in every clause");
+                clauses.add(checked);
+            }
+            branched.put(key,clauses);
+        }
+
         void current()throws Exception {
             work.run();if(cutIdentity==null){ContextProductionInventory now=ContextProductionInventory.inspect(projection.mind,inventory.context,inventory.revision,true,Collections.emptyList(),request.policy.rows);if(!inventory.fingerprint.equals(now.fingerprint))throw new IllegalStateException("Changed private production originals");}
             else for(int i=0;i<parts.size();i++){work.run();ContextProductionInventory old=guards.get(i),now=ContextProductionInventory.inspect(parts.get(i).projection.mind,old.context,old.revision,old.localX,Collections.emptyList(),request.policy.rows);if(!old.fingerprint.equals(now.fingerprint))throw new IllegalStateException("Changed private physical cut originals");}
