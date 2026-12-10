@@ -28,12 +28,46 @@ public final class ContextDependentCacheProofInspection {
             if(term.kind==Kind.VALUE){if(!SemanticTermSnapshot.isOrdinaryValue(value)||!term.value.semanticallyEquals(SemanticTermSnapshot.capture(value)))return false;}else if(!(value instanceof Term)||!value.isCVariable())return false;
         }return true;
     }
+    private static Result proveGroundClauses(Mind mind, ContextProductionInventory inventory,
+            NativeDependentPrimaryTheory theory, Set<Long> targets, Runnable work) throws Exception {
+        need(!targets.isEmpty() && targets.size() <= POLICY.steps, "Bounded ground projection coverage required");
+        List<Step> steps = ContextDependentCacheAncestryInspection.groundProjectionSteps(mind, inventory, targets);
+        List<Step> rebuilt = new ArrayList<>();
+        List<Binding> bindings = new ArrayList<>();
+        Iterator<Long> rows = targets.iterator();
+        for (Step step : steps) {
+            work.run();
+            Long producer = theory.ids.get(step.rule);
+            Long donor = theory.ids.get(step.donors.get(0).reference);
+            need(producer != null && donor != null, "Exact ground producer and donor mapping required");
+            bindings.add(new Binding(rows.next(), rebuilt.size()));
+            rebuilt.add(new Step(producer, step.clauseIndex, -1, Collections.singletonList(Donor.original(donor))));
+        }
+        Request recipe = new Request(POLICY, 1000, steps);
+        ContextDependentCacheLedgerInspection.Result ledger =
+                ContextDependentCacheLedgerInspection.inspectProved(mind, inventory, recipe, bindings);
+        need(ledger.status == ContextDependentCacheLedgerInspection.Status.INSPECTED,
+                "Fresh independent joint ledger refused: " + ledger.reason);
+        ContextDependentProductionReplay.Saved proof = ContextDependentProductionReplay.capture(
+                theory.copy, theory.inventory, new Request(POLICY, 1000, rebuilt));
+        return new Result(Status.INSPECTED, "Ground projected rows replayed from exact original clauses and donors",
+                inventory.fingerprint, 0, ledger, proof, recipe, bindings);
+    }
+
     public static Result inspect(Mind mind,ContextProductionInventory inventory)throws Exception{
         if(mind==null||inventory==null)throw new IllegalArgumentException("Actual primary-only cache proof target required");current(mind,inventory);int rounds=0;
         try{try{
             ContextDependentRootCacheInspection.Result roots=ContextDependentRootCacheInspection.inspect(mind,inventory);need(roots.status==ContextDependentRootCacheInspection.Status.INSPECTED,"Root classification incomplete: "+roots.reason);
             NativeDependentPrimaryTheory theory=NativeDependentPrimaryTheory.rebuild(mind,inventory,null);Map<Long,Long> originals=new HashMap<>();for(Map.Entry<Long,Long> entry:theory.ids.entrySet())originals.put(entry.getValue(),entry.getKey());
-            Runnable work=ContextGroundProductionRounds.budget(1000000);Set<Long> active=new LinkedHashSet<>();for(ContextProductionInventory.Row row:theory.inventory.primary){work.run();Rule original=(Rule)theory.copy.getRules().get(row.nativeRule);if(NativeDependentProductionRows.unit(original))active.add(row.nativeRule);else{org.kanger.ContextProductionCapture.Clause clause=NativeDependentProductionRows.ordinary(original,theory.copy,work);int heads=0;for(org.kanger.ContextProductionCapture.Atom atom:clause.literals)if(atom.positive)heads++;if(clause.literals.size()==2&&heads==1)active.add(row.nativeRule);}}
+            Runnable work=ContextGroundProductionRounds.budget(1000000);
+            if (!roots.remaining.isEmpty()) {
+                for (ContextProductionInventory.Row row : inventory.primary) {
+                    work.run();
+                    if (((Rule)mind.getRules().get(row.nativeRule)).getTree().size() > 1)
+                        return proveGroundClauses(mind, inventory, theory, roots.remaining, work);
+                }
+            }
+            Set<Long> active=new LinkedHashSet<>();for(ContextProductionInventory.Row row:theory.inventory.primary){work.run();Rule original=(Rule)theory.copy.getRules().get(row.nativeRule);if(NativeDependentProductionRows.unit(original))active.add(row.nativeRule);else{org.kanger.ContextProductionCapture.Clause clause=NativeDependentProductionRows.ordinary(original,theory.copy,work);int heads=0;for(org.kanger.ContextProductionCapture.Atom atom:clause.literals)if(atom.positive)heads++;if(clause.literals.size()==2&&heads==1)active.add(row.nativeRule);}}
             List<Step> steps=new ArrayList<>();ContextDependentProductionInspection.Result checked=null;List<Binding> bindings=null;
             for(int pass=0;pass<=8;pass++){
                 ContextDependentRuntimeExecution.interrupt();Request prefix=new Request(POLICY,1000,steps,true);checked=ContextDependentProductionInspection.inspect(theory.copy,theory.inventory,new Request(POLICY,1000,steps));List<Binding> selected=new ArrayList<>();boolean all=true;

@@ -1317,7 +1317,7 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
-    @Test void dependentCacheProofRequiresTheClauseOfAMultiClauseProducer() throws Exception {
+    @Test void dependentCacheProofReplaysBothClausesOfAMultiClauseProducer() throws Exception {
         open("Source");
         try {
             String declaration = "!@x enabled(x)->allowed(x), tracked(x);";
@@ -1348,8 +1348,11 @@ class CommuneQuantifiedAnswerTest {
             }
             org.kanger.ContextDependentCacheProofInspection.Result checked =
                     org.kanger.ContextDependentCacheProofInspection.inspect(mind, inventory);
-            assertEquals(org.kanger.ContextDependentCacheProofInspection.Status.INCOMPLETE, checked.status);
-            assertTrue(checked.reason.contains("found 2 clauses in " + declaration), checked.reason);
+            assertEquals(org.kanger.ContextDependentCacheProofInspection.Status.INSPECTED, checked.status, checked.reason);
+            assertEquals(2, checked.ledger.productRows);
+            assertEquals(2, java.nio.ByteBuffer.wrap(checked.proof.bytes()).getInt(4));
+            assertEquals(new HashSet<>(outputs.values()), checked.recipe.steps.stream()
+                    .map(step -> step.clauseIndex).collect(java.util.stream.Collectors.toSet()));
             assertEquals(inventory.fingerprint, ContextProductionInventory.inspect(
                     mind, data.getContextId(), data.getRevision(), true, Collections.emptyList(), 100).fingerprint);
             User detached = new User();
