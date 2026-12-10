@@ -1244,7 +1244,7 @@ class CommuneQuantifiedAnswerTest {
         try {
             create("Parents", "!@x $y parent(y,x); !@x ~parent(x,x);");
             open("Source");
-            assertTrue(mind.compile("!anchor(John);"));
+            assertTrue(mind.compile("!anchor(John); !~note(John);"));
             data.connectContext("Parents", "own");
             assertEquals(Boolean.TRUE, mind.query("?$y parent(y,John);", null, false));
             assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
@@ -1256,6 +1256,30 @@ class CommuneQuantifiedAnswerTest {
             assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
             assertEquals(revision, data.getRevision());
             assertEquals(1, data.dmzTopology().size());
+
+            long newer = appendRemote("Parents", "!anchor(John);");
+            data.switchContextRevision("Parents", newer);
+            ContextConnection retained = data.dmzTopology().get(0);
+            assertEquals(newer, retained.getTarget().getRevision());
+            assertEquals("own", retained.getTrustGroup());
+            assertEquals(revision, data.getRevision());
+            long opposed = appendRemote("Parents", "!note(John);");
+            org.kanger.exception.StorageLifecycleException rejected = assertThrows(
+                    org.kanger.exception.StorageLifecycleException.class,
+                    () -> data.switchContextRevision("Parents", opposed));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, rejected.getErrorCode());
+            assertSame(retained, data.dmzTopology().get(0));
+            assertEquals(revision, data.getRevision());
+            long saved = data.saveConnections(mind);
+            assertTrue(saved > revision);
+            close();
+            open("Source");
+            assertEquals(saved, data.getRevision());
+            ContextConnection reopened = data.dmzTopology().get(0);
+            assertEquals(retained.getTarget(), reopened.getTarget());
+            assertEquals("own", reopened.getTrustGroup());
+            assertEquals(Boolean.TRUE, mind.query("?$y parent(y,John);", null, false));
+            assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
         } finally {
             if (prior == null) System.clearProperty(flag);
             else System.setProperty(flag, prior);

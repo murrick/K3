@@ -1537,10 +1537,15 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         try {
             validateSettledFamily(source);
         } catch (org.kanger.exception.ContextProductionCommitException incomplete) {
-            if (!isPendingSetBindingIncomplete(incomplete)) throw incomplete;
+            boolean set = isPendingSetBindingIncomplete(incomplete);
+            boolean mixed = hasIncompleteBindingReason(incomplete, "Pending X binding incomplete: " + MIXED_PREFIX_BINDING)
+                    || hasIncompleteBindingReason(incomplete, "Pending foreign binding incomplete: " + MIXED_PREFIX_BINDING);
+            if (!set && !mixed) throw incomplete;
             try {
                 org.kanger.DmzCandidateSession.requireSettledPhysicalQ(source);
-                requireAuditedTerminalTopology(source, new RevisionRef(getContextId(), getRevision()), workingConnections);
+                RevisionRef revision = new RevisionRef(getContextId(), getRevision());
+                if (mixed) requireModelledPinFamily(source, revision, workingConnections);
+                else requireAuditedTerminalTopology(source, revision, workingConnections);
             } catch (IllegalArgumentException | IllegalStateException unsupported) {
                 incomplete.addSuppressed(unsupported);
                 throw incomplete;
@@ -1749,17 +1754,22 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         }
     }
 
-    private void validateConnectFamily(ConnectionVector candidate) throws Exception {
+    private static final String MIXED_PREFIX_BINDING = "Mixed quantifier prefixes require dependency-aware qualification";
+
+    private static boolean hasIncompleteBindingReason(
+            org.kanger.exception.ContextProductionCommitException failure, String reason) {
+        return failure.getErrorCode() == StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE
+                && failure.getCause() != null && reason.equals(failure.getCause().getMessage());
+    }
+
+    private void validateConnectionChangeFamily(ConnectionVector candidate) throws Exception {
         try {
             validatePinTopologyFamily(candidate);
         } catch (org.kanger.exception.ContextProductionCommitException incomplete) {
-            Throwable cause = incomplete.getCause();
-            if (incomplete.getErrorCode() != StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE
-                    || cause == null
-                    || !"Mixed quantifier prefixes require dependency-aware qualification".equals(cause.getMessage()))
-                throw incomplete;
-            try {
-                requireModelledConnectFamily(candidate);
+            if (!hasIncompleteBindingReason(incomplete, MIXED_PREFIX_BINDING)) throw incomplete;
+            RevisionRef revision = new RevisionRef(getContextId(), getRevision());
+            try (SnapshotMindRuntime runtime = SnapshotMindRuntime.open(activeLocation(), revision, "dependent-pin-change")) {
+                requireModelledPinFamily(runtime.getMind(), revision, candidate);
             } catch (IllegalArgumentException | IllegalStateException unsupported) {
                 incomplete.addSuppressed(unsupported);
                 throw incomplete;
@@ -1767,41 +1777,37 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         }
     }
 
-    private void requireModelledConnectFamily(ConnectionVector candidate) throws Exception {
-        RevisionRef revision = new RevisionRef(getContextId(), getRevision());
-        try (SnapshotMindRuntime runtime = SnapshotMindRuntime.open(activeLocation(), revision, "dependent-connect")) {
-            Mind source = runtime.getMind();
-            org.kanger.ContextProductionInventory local = org.kanger.ContextProductionInventory.inspect(source,
-                    revision.getContextId(), revision.getRevision(), true, java.util.Collections.emptyList(), 1000);
-            java.util.Map<java.util.UUID, org.kanger.ContextProductionInventory> inventories = new java.util.HashMap<>();
-            java.util.Map<java.util.UUID, String> names = new java.util.HashMap<>();
-            java.util.Map<java.util.UUID, String> groups = new java.util.HashMap<>();
-            java.util.List<org.kanger.ContextDependentSymbolicFamilyInspection.Member> members = new java.util.ArrayList<>();
-            inventories.put(local.context, local);
-            names.put(local.context, sourceLocator());
-            int remaining = 1000 - local.rows.size();
-            for (ContextConnection pin : candidate.getConnections()) {
-                if (!pin.getInitialization().isEmpty())
-                    throw new IllegalStateException("Dependent connect requires uninitialized pins");
-                Mind layer = pin.layer();
-                RevisionRef target = pin.getTarget();
-                org.kanger.ContextProductionInventory rows = org.kanger.ContextProductionInventory.inspect(layer,
-                        target.getContextId(), target.getRevision(), false, pin.getInitialization(), remaining);
-                remaining -= rows.rows.size();
-                inventories.put(rows.context, rows);
-                names.put(rows.context, displayFederationLocator(pin.getTargetLocation()));
-                if (pin.getTrustGroup() != null) groups.put(rows.context, pin.getTrustGroup());
-                members.add(new org.kanger.ContextDependentSymbolicFamilyInspection.Member(
-                        layer, requireConnectSymbolicSnapshot(layer, rows), pin.getTrustGroup()));
-            }
-            org.kanger.ContextDependentModelSearchInspection.Result checked =
-                    org.kanger.ContextDependentSymbolicFamilyInspection.inspect(
-                            source, requireConnectSymbolicSnapshot(source, local), members);
-            org.kanger.ContextDependentFamilyOutcome.requireModelled(checked, names, inventories, groups);
+    private void requireModelledPinFamily(Mind source, RevisionRef revision, ConnectionVector candidate) throws Exception {
+        org.kanger.ContextProductionInventory local = org.kanger.ContextProductionInventory.inspect(source,
+                revision.getContextId(), revision.getRevision(), true, java.util.Collections.emptyList(), 1000);
+        java.util.Map<java.util.UUID, org.kanger.ContextProductionInventory> inventories = new java.util.HashMap<>();
+        java.util.Map<java.util.UUID, String> names = new java.util.HashMap<>();
+        java.util.Map<java.util.UUID, String> groups = new java.util.HashMap<>();
+        java.util.List<org.kanger.ContextDependentSymbolicFamilyInspection.Member> members = new java.util.ArrayList<>();
+        inventories.put(local.context, local);
+        names.put(local.context, sourceLocator());
+        int remaining = 1000 - local.rows.size();
+        for (ContextConnection pin : candidate.getConnections()) {
+            if (!pin.getInitialization().isEmpty())
+                throw new IllegalStateException("Dependent qualification requires uninitialized pins");
+            Mind layer = pin.layer();
+            RevisionRef target = pin.getTarget();
+            org.kanger.ContextProductionInventory rows = org.kanger.ContextProductionInventory.inspect(layer,
+                    target.getContextId(), target.getRevision(), false, pin.getInitialization(), remaining);
+            remaining -= rows.rows.size();
+            inventories.put(rows.context, rows);
+            names.put(rows.context, displayFederationLocator(pin.getTargetLocation()));
+            if (pin.getTrustGroup() != null) groups.put(rows.context, pin.getTrustGroup());
+            members.add(new org.kanger.ContextDependentSymbolicFamilyInspection.Member(
+                    layer, requirePinSymbolicSnapshot(layer, rows), pin.getTrustGroup()));
         }
+        org.kanger.ContextDependentModelSearchInspection.Result checked =
+                org.kanger.ContextDependentSymbolicFamilyInspection.inspect(
+                        source, requirePinSymbolicSnapshot(source, local), members);
+        org.kanger.ContextDependentFamilyOutcome.requireModelled(checked, names, inventories, groups);
     }
 
-    private static org.kanger.ContextDependentSymbolicCacheSnapshot.Snapshot requireConnectSymbolicSnapshot(
+    private static org.kanger.ContextDependentSymbolicCacheSnapshot.Snapshot requirePinSymbolicSnapshot(
             Mind view, org.kanger.ContextProductionInventory rows) throws Exception {
         org.kanger.ContextDependentSymbolicCacheSnapshot.Result captured =
                 org.kanger.ContextDependentSymbolicCacheSnapshot.capture(view, rows);
@@ -1944,7 +1950,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
                                 + displayFederationLocator(connection.getTargetLocation()) + "@" + connection.getTarget().getRevision(),
                         after.introducedCollisionsComparedTo(before));
             }
-            validateConnectFamily(candidate);
+            validateConnectionChangeFamily(candidate);
             retiredLayers.addAll(workingConnections.getConnections());
             activateConnections(candidate);
             ((User) user).getContextOpinionSession().invalidate();
@@ -2018,7 +2024,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         retiredLayers.add(connection);
         ConnectionVector candidate = workingConnections.with(connection);
         try {
-            validatePinTopologyFamily(candidate);
+            validateConnectionChangeFamily(candidate);
         } catch (Exception rejection) {
             collectAfterRejectedTopologyChange(rejection);
             throw rejection;
