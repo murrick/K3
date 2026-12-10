@@ -1244,7 +1244,7 @@ class CommuneQuantifiedAnswerTest {
         try {
             create("Parents", "!@x $y parent(y,x); !@x ~parent(x,x);");
             open("Source");
-            assertTrue(mind.compile("!anchor(John); !~note(John);"));
+            assertTrue(mind.compile("!anchor(John); !~note(Forbidden);"));
             data.connectContext("Parents", "own");
             assertEquals(Boolean.TRUE, mind.query("?$y parent(y,John);", null, false));
             assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
@@ -1263,7 +1263,7 @@ class CommuneQuantifiedAnswerTest {
             assertEquals(newer, retained.getTarget().getRevision());
             assertEquals("own", retained.getTrustGroup());
             assertEquals(revision, data.getRevision());
-            long opposed = appendRemote("Parents", "!note(John);");
+            long opposed = appendRemote("Parents", "!note(Forbidden);");
             org.kanger.exception.StorageLifecycleException rejected = assertThrows(
                     org.kanger.exception.StorageLifecycleException.class,
                     () -> data.switchContextRevision("Parents", opposed));
