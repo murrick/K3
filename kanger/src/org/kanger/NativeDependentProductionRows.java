@@ -82,7 +82,7 @@ final class NativeDependentProductionRows {
         return true;
     }
 
-    private static Clause ordinaryClause(Rule rule, List<Domain> branch, Mind mind, Runnable work) throws Exception {
+    static Clause ordinaryClause(Rule rule, List<Domain> branch, Mind mind, Runnable work) throws Exception {
         work.run();
         if (rule.isQuery() || rule.isGenerated() || rule.isDeleted(mind) || branch.isEmpty())
             throw new IllegalStateException("Live ordinary Horn clause required");

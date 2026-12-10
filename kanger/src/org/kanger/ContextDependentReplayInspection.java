@@ -104,8 +104,7 @@ public final class ContextDependentReplayInspection {
                 work.run();Rule original=(Rule)actual.getRules().get(row.nativeRule),copy=(Rule)isolated.compileLineForReplay(row.origin);
                 if(original==null||copy==null)throw new IllegalStateException("Missing whole native original or replay");
                 if(horn&&!NativeDependentProductionRows.unit(original)) {
-                    ContextProductionCapture.Clause left=NativeDependentProductionRows.ordinary(original,actual,work),right=NativeDependentProductionRows.ordinary(copy,isolated,work);
-                    if(!left.equivalent(right,work))throw new IllegalStateException("Different whole native/replayed Horn or constraint row");
+                    NativeDependentProductionRows.requireSameOrdinaryDeclaration(original,actual,copy,isolated,work);
                 }else {
                     List<ContextProductionCapture.Clause> left=NativeDependentMatchFrame.headlessShape(original,actual,work),right=NativeDependentMatchFrame.headlessShape(copy,isolated,work);
                     if(left==null||right==null) {

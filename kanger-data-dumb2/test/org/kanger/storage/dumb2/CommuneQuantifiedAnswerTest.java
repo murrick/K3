@@ -1352,6 +1352,31 @@ class CommuneQuantifiedAnswerTest {
             assertTrue(checked.reason.contains("found 2 clauses in " + declaration), checked.reason);
             assertEquals(inventory.fingerprint, ContextProductionInventory.inspect(
                     mind, data.getContextId(), data.getRevision(), true, Collections.emptyList(), 100).fingerprint);
+            User detached = new User();
+            Mind primary = new Mind(detached);
+            detached.setCurrentMind(primary);
+            org.kanger.interfaces.IRule rule = (org.kanger.interfaces.IRule) primary.compileLine(declaration, false, new java.util.LinkedList<>());
+            org.kanger.interfaces.IRule seed = (org.kanger.interfaces.IRule) primary.compileLine("!enabled(John);", false, new java.util.LinkedList<>());
+            ContextProductionInventory originals = ContextProductionInventory.inspect(
+                    primary, data.getContextId(), data.getRevision(), true, Collections.emptyList(), 100);
+            org.kanger.ContextDependentReplayInspection.Policy policy =
+                    new org.kanger.ContextDependentReplayInspection.Policy(2000000,100,16,1000000,10000);
+            List<org.kanger.ContextDependentProductionInspection.Donor> donors = Collections.singletonList(
+                    org.kanger.ContextDependentProductionInspection.Donor.original(seed.getId()));
+            List<org.kanger.ContextDependentProductionInspection.Step> steps = new java.util.ArrayList<>();
+            for (String predicate : Arrays.asList("allowed", "tracked"))
+                steps.add(new org.kanger.ContextDependentProductionInspection.Step(
+                        rule.getId(), outputs.get(predicate), -1, donors));
+            org.kanger.ContextDependentProductionInspection.Request recipe =
+                    new org.kanger.ContextDependentProductionInspection.Request(policy,100,steps);
+            org.kanger.ContextDependentProductionInspection.Result replay =
+                    org.kanger.ContextDependentProductionInspection.inspect(primary, originals, recipe);
+            assertEquals("allowed", replay.products.get(0).predicate);
+            assertEquals("tracked", replay.products.get(1).predicate);
+            assertEquals(rule.getId(), replay.products.get(0).rule.rule);
+            assertEquals(rule.getId(), replay.products.get(1).rule.rule);
+            assertThrows(IllegalArgumentException.class,
+                    () -> org.kanger.ContextDependentProductionReplay.capture(primary, originals, recipe));
         } finally {
             close();
         }

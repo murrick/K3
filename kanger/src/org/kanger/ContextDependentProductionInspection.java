@@ -22,11 +22,23 @@ public final class ContextDependentProductionInspection {
         public static Donor product(int index){return new Donor(false,index);}
     }
     public static final class Step {
-        public final long rule;public final int retainedLiteral;
+        public final long rule;
+        public final int clauseIndex, retainedLiteral;
         public final List<Donor> donors;
+
         public Step(long rule,List<Donor> donors){this(rule,-1,donors);}
-        public Step(long rule,int retainedLiteral,List<Donor> donors){if(rule<0||retainedLiteral< -1||donors==null)throw new IllegalArgumentException("Whole clause and exact retained literal required");List<Donor> copy=new ArrayList<>(donors);if(copy.contains(null))throw new IllegalArgumentException("Exact body donors required");this.rule=rule;this.retainedLiteral=retainedLiteral;this.donors=Collections.unmodifiableList(copy);}
+        public Step(long rule,int retainedLiteral,List<Donor> donors){this(rule,-1,retainedLiteral,donors);}
+        public Step(long rule,int clauseIndex,int retainedLiteral,List<Donor> donors) {
+            if(rule<0 || clauseIndex< -1 || retainedLiteral< -1 || donors==null
+                    || (clauseIndex>=0 && retainedLiteral>=0))
+                throw new IllegalArgumentException("Whole clause and exact retained literal required");
+            List<Donor> copy=new ArrayList<>(donors);
+            if(copy.contains(null))throw new IllegalArgumentException("Exact body donors required");
+            this.rule=rule;this.clauseIndex=clauseIndex;this.retainedLiteral=retainedLiteral;
+            this.donors=Collections.unmodifiableList(copy);
+        }
     }
+
     public static final class Request {
         public final Policy policy;
         public final int capacity;
@@ -169,6 +181,7 @@ public final class ContextDependentProductionInspection {
     private static final class Candidate implements AutoCloseable {
         final Projection projection;final ContextProductionInventory inventory;final Originals original;final Request request;final Arena arena;final Runnable work;
         final List<CutPart> parts=new ArrayList<>();final List<ContextProductionInventory> guards=new ArrayList<>();String cutIdentity;Set<Long> activeOriginals;Set<Integer> visibleProducts;
+        final Map<Long,List<Clause>> branched = new HashMap<>();
         final Map<Long,Entry> entries=new LinkedHashMap<>();final Map<Long,Source> sources=new LinkedHashMap<>();final Map<Long,Integer> ordinals=new LinkedHashMap<>();
         final List<Unit> products=new ArrayList<>();List<Conflict> originalConflicts,finalConflicts;
         Candidate(Projection projection,Originals expected,Request request)throws Exception {
@@ -180,7 +193,20 @@ public final class ContextDependentProductionInspection {
                 for(Map.Entry<Long,String> row:expected.rows.entrySet()) {
                     work.run();Long id=projection.mapping.get(row.getKey());if(id==null)throw new IllegalStateException("Missing original production mapping");Rule rule=(Rule)projection.mind.getRules().get(id);
                     Source source=new Source(expected.context,expected.revision,row.getKey(),true,"inventory:"+expected.fingerprint);sources.put(id,source);ordinals.put(id,ordinals.size());
-                    Root root=null;Clause clause=null;if(NativeDependentProductionRows.unit(rule))root=arena.capture(rule);else clause=NativeDependentProductionRows.ordinary(rule,projection.mind,work);
+                    Root root=null;
+                    Clause clause=null;
+                    if(NativeDependentProductionRows.unit(rule)) root=arena.capture(rule);
+                    else if (!request.signed && rule.getTree().size()>1
+                            && request.steps.stream().anyMatch(step -> step.rule==row.getKey() && step.clauseIndex>=0)) {
+                        List<Clause> clauses=new ArrayList<>();
+                        for (List<org.kanger.units.Domain> branch : rule.getTree()) {
+                            Clause checked=NativeDependentProductionRows.ordinaryClause(rule,branch,projection.mind,work);
+                            if (checked.literals.size()<2 || checked.literals.stream().noneMatch(atom -> atom.positive))
+                                throw new IllegalStateException("Explicit branch replay requires positive Horn rules in every clause");
+                            clauses.add(checked);
+                        }
+                        branched.put(row.getKey(),clauses);
+                    } else clause=NativeDependentProductionRows.ordinary(rule,projection.mind,work);
                     entries.put(row.getKey(),new Entry(rule,projection.mind,rule.getId(),source,root,clause));
                 }
                 current();
@@ -232,7 +258,16 @@ public final class ContextDependentProductionInspection {
         Substitution match(Atom donor,Pattern pattern)throws Exception{if(!donor.predicate.equals(pattern.predicate)||donor.arguments.size()!=pattern.arguments.size())return null;return arena.unify(donor.arguments,pattern.arguments);}
         void produce(Step step)throws Exception {
             if(step.retainedLiteral>=0){produceResidual(step);return;}
-            current();Entry entry=entries.get(step.rule);if(entry==null||entry.clause==null)throw new IllegalStateException("Whole ordinary Horn producer required");Instance instance=instantiate(entry);
+            current();
+            Entry entry=entries.get(step.rule);
+            if (entry==null) throw new IllegalStateException("Whole ordinary Horn producer required");
+            if (step.clauseIndex>=0) {
+                List<Clause> clauses=branched.get(step.rule);
+                if (clauses==null || step.clauseIndex>=clauses.size())
+                    throw new IllegalStateException("Exact native Horn clause index required");
+                entry=new Entry(entry.rule,entry.owner,entry.atomKey,entry.source,null,clauses.get(step.clauseIndex));
+            }
+            Instance instance=instantiate(entry);
             if(instance.head==null||instance.body.isEmpty()||instance.body.size()!=step.donors.size())throw new IllegalStateException("Exact complete Horn body required");
             Pattern head=instance.head;List<Pattern> body=instance.body;List<Atom> used=new ArrayList<>();Set<Source> support=new LinkedHashSet<>();support.add(entry.source);int depth=0;
             for(Donor reference:step.donors){work.run();Unit donor=donor(reference);if(!donor.positive)throw new IllegalStateException("Positive Horn body donor required");Substitution substitution=match(donor.atom,body.get(0));if(substitution==null)throw new IllegalStateException("Supplied Horn body donor does not unify");used=appliedDonors(used,donor.atom,substitution);head=apply(head,substitution);body=apply(body,1,substitution);support.addAll(donor.sources);depth=Math.max(depth,donor.depth);}
@@ -320,7 +355,10 @@ public final class ContextDependentProductionInspection {
         private long sourceKey(Source source){if(cutIdentity==null)return source.rule;for(Map.Entry<Long,Source> entry:sources.entrySet())if(entry.getValue().equals(source))return entry.getKey();throw new IllegalStateException("Missing qualified Source");}
         private void support(DataOutputStream out,Set<Source> support)throws Exception{List<Long> ids=new ArrayList<>();for(Source source:support){work.run();ids.add(sourceKey(source));}Collections.sort(ids);out.writeInt(ids.size());for(long id:ids)out.writeLong(id);}
         String digest()throws Exception {
-            List<Atom> atoms=new ArrayList<>();AuditBytes header=new AuditBytes(request.policy.bytes);DataOutputStream out=new DataOutputStream(header);out.writeInt(request.signed?3:1);out.writeLong(original.context.getMostSignificantBits());out.writeLong(original.context.getLeastSignificantBits());out.writeLong(original.revision);out.writeBoolean(original.localX);out.writeUTF(original.fingerprint);if(cutIdentity!=null){out.writeInt(2);out.writeUTF(cutIdentity);out.writeInt(parts.size());for(CutPart part:parts){ContextProductionInventory member=part.original;out.writeUTF(member.context.toString());out.writeLong(member.revision);out.writeBoolean(member.localX);out.writeUTF(member.fingerprint);}}if(activeOriginals!=null){out.writeInt(4);out.writeInt(activeOriginals.size());for(long key:activeOriginals)out.writeLong(key);out.writeInt(visibleProducts.size());for(int index:visibleProducts)out.writeInt(index);}out.writeInt(products.size());
+            List<Atom> atoms=new ArrayList<>();AuditBytes header=new AuditBytes(request.policy.bytes);DataOutputStream out=new DataOutputStream(header);out.writeInt(!branched.isEmpty()?5:request.signed?3:1);out.writeLong(original.context.getMostSignificantBits());out.writeLong(original.context.getLeastSignificantBits());out.writeLong(original.revision);out.writeBoolean(original.localX);out.writeUTF(original.fingerprint);if(cutIdentity!=null){out.writeInt(2);out.writeUTF(cutIdentity);out.writeInt(parts.size());for(CutPart part:parts){ContextProductionInventory member=part.original;out.writeUTF(member.context.toString());out.writeLong(member.revision);out.writeBoolean(member.localX);out.writeUTF(member.fingerprint);}}if(activeOriginals!=null){out.writeInt(4);out.writeInt(activeOriginals.size());for(long key:activeOriginals)out.writeLong(key);out.writeInt(visibleProducts.size());for(int index:visibleProducts)out.writeInt(index);}out.writeInt(products.size());
+            if(!branched.isEmpty()){
+                for(Step step:request.steps){work.run();out.writeInt(step.clauseIndex);}
+            }
             for(Unit product:products){work.run();atoms.add(product.atom);atoms.addAll(product.donors);out.writeLong(sourceKey(product.rule));out.writeInt(product.depth);out.writeInt(product.donors.size());if(request.signed){out.writeBoolean(product.positive);out.writeInt(product.retained);for(boolean sign:product.signs)out.writeBoolean(sign);}support(out,product.sources);}
             for(List<Conflict> list:Arrays.asList(originalConflicts,finalConflicts)){out.writeInt(list.size());for(Conflict conflict:list){work.run();out.writeLong(sourceKey(conflict.constraint));out.writeInt(conflict.depth);out.writeInt(conflict.donors.size());if(request.signed)for(boolean sign:conflict.signs)out.writeBoolean(sign);support(out,conflict.sources);atoms.addAll(conflict.donors);}}
             out.flush();Policy p=request.policy;byte[] graph=NativeDependentReplayCapsule.atomGraph(atoms,ordinals,new NativeDependentReplayCapsule.Limits(p.bytes,p.rows,p.steps,p.work,p.nodes));if(graph.length>p.bytes-header.size())throw new IllegalStateException("Complete production audit byte limit");MessageDigest digest=MessageDigest.getInstance("SHA-256");digest.update(header.toByteArray());digest.update(graph);StringBuilder hex=new StringBuilder();for(byte b:digest.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));return hex.toString();
