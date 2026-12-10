@@ -172,7 +172,7 @@ public final class ContextDependentProductionInspection {
             candidate.current();return Collections.unmodifiableList(found);
         }
     }
-    private static boolean sameSteps(List<Step> a,List<Step> b){if(a.size()!=b.size())return false;for(int i=0;i<a.size();i++){Step x=a.get(i),y=b.get(i);if(x.rule!=y.rule||x.retainedLiteral!=y.retainedLiteral||x.donors.size()!=y.donors.size())return false;for(int j=0;j<x.donors.size();j++){Donor p=x.donors.get(j),q=y.donors.get(j);if(p.original!=q.original||p.reference!=q.reference)return false;}}return true;}
+    private static boolean sameSteps(List<Step> a,List<Step> b){if(a.size()!=b.size())return false;for(int i=0;i<a.size();i++){Step x=a.get(i),y=b.get(i);if(x.rule!=y.rule||x.clauseIndex!=y.clauseIndex||x.retainedLiteral!=y.retainedLiteral||x.donors.size()!=y.donors.size())return false;for(int j=0;j<x.donors.size();j++){Donor p=x.donors.get(j),q=y.donors.get(j);if(p.original!=q.original||p.reference!=q.reference)return false;}}return true;}
     private static final class Search {
         final List<Pattern> body;final List<Donor> selected;
         Search(List<Pattern> body,List<Donor> selected){this.body=body;this.selected=selected;}
@@ -184,6 +184,10 @@ public final class ContextDependentProductionInspection {
         final Map<Long,Entry> entries=new LinkedHashMap<>();final Map<Long,Source> sources=new LinkedHashMap<>();final Map<Long,Integer> ordinals=new LinkedHashMap<>();
         final List<Unit> products=new ArrayList<>();List<Conflict> originalConflicts,finalConflicts;
         Candidate(Projection projection,Originals expected,Request request)throws Exception {
+            this(projection,expected,request,false);
+        }
+
+        Candidate(Projection projection,Originals expected,Request request,boolean discoverBranches)throws Exception {
             this.projection=projection;this.original=expected;this.request=request;work=ContextGroundProductionRounds.budget(request.policy.work);
             inventory=ContextProductionInventory.inspect(projection.mind,expected.context,expected.revision,true,Collections.emptyList(),request.policy.rows);
             if(inventory.rows.size()!=expected.rows.size()||inventory.primary.size()!=inventory.rows.size())throw new IllegalStateException("Different whole production projection, including auxiliary rows");
@@ -196,7 +200,7 @@ public final class ContextDependentProductionInspection {
                     Clause clause=null;
                     if(NativeDependentProductionRows.unit(rule)) root=arena.capture(rule);
                     else if (rule.getTree().size()>1
-                            && request.steps.stream().anyMatch(step -> step.rule==row.getKey() && step.clauseIndex>=0)) {
+                            && (discoverBranches || request.steps.stream().anyMatch(step -> step.rule==row.getKey() && step.clauseIndex>=0))) {
                         List<Clause> clauses=new ArrayList<>();
                         for (List<org.kanger.units.Domain> branch : rule.getTree()) {
                             Clause checked=NativeDependentProductionRows.ordinaryClause(rule,branch,projection.mind,work);
@@ -342,20 +346,25 @@ public final class ContextDependentProductionInspection {
             current();return conflicts;
         }
         List<Step> discover(Set<Long> active,Set<Integer> visible)throws Exception {
-            if(!branched.isEmpty())throw new IllegalStateException("Automatic discovery requires explicit clause support");
             if(!request.signed||active==null||visible==null||!entries.keySet().containsAll(active))throw new IllegalArgumentException("Exact signed discovery scope required");activeOriginals=new LinkedHashSet<>(active);visibleProducts=new LinkedHashSet<>(visible);
             for(int i:visibleProducts)if(i<0||i>=request.steps.size())throw new IllegalArgumentException("Missing input proof");for(Step step:request.steps)produce(step);
-            List<Donor> pool=new ArrayList<>();for(long key:activeOriginals){Entry e=entries.get(key);if(e.root!=null||e.clause.literals.size()==1)pool.add(Donor.original(key));}for(int i:visibleProducts)pool.add(Donor.product(i));
+            List<Donor> pool=new ArrayList<>();for(long key:activeOriginals){Entry e=entries.get(key);if(e.root!=null||(e.clause!=null&&e.clause.literals.size()==1))pool.add(Donor.original(key));}for(int i:visibleProducts)pool.add(Donor.product(i));
             List<Step> found=new ArrayList<>();int states=0;
-            for(long key:activeOriginals){Entry e=entries.get(key);if(e.clause==null||e.clause.literals.size()<2)continue;
-                for(int retained=0;retained<e.clause.literals.size();retained++){
-                    List<Pattern> body=new ArrayList<>(all(e));body.remove(retained);Deque<Search> pending=new ArrayDeque<>();pending.push(new Search(body,Collections.emptyList()));
-                    while(!pending.isEmpty()){
-                        work.run();if(++states>request.capacity)throw new IllegalStateException("Discovery state limit");Search state=pending.pop();
-                        if(state.body.isEmpty()){if(found.size()==request.capacity||request.steps.size()+found.size()>=request.policy.steps)throw new IllegalStateException("Complete discovery recipe limit");found.add(new Step(key,retained,state.selected));continue;}
-                        Pattern first=state.body.get(0);
-                        for(Donor reference:pool){work.run();if(positive(reference)==first.positive)continue;String predicate;int arity;if(reference.original){DomainDescriptor d=descriptor(entries.get(reference.reference));predicate=d.predicate;arity=d.arity;}else{Atom atom=products.get((int)reference.reference).atom;predicate=atom.predicate;arity=atom.arguments.size();}if(!predicate.equals(first.predicate)||arity!=first.arguments.size())continue;
-                            Unit unit=donor(reference);Substitution substitution=opposite(unit,first);if(substitution==null)continue;List<Donor> selected=new ArrayList<>(state.selected);selected.add(reference);if(pending.size()==request.capacity)throw new IllegalStateException("Discovery frontier limit");pending.push(new Search(apply(state.body,1,substitution),selected));
+            for(long key:activeOriginals){
+                List<Entry> clauses=clauseEntries(entries.get(key));
+                for(int index=0;index<clauses.size();index++){
+                    Entry e=clauses.get(index);
+                    if(e.clause==null||e.clause.literals.size()<2)continue;
+                    int branch=branched.containsKey(key)?index:-1;
+                    for(int retained=0;retained<e.clause.literals.size();retained++){
+                        List<Pattern> body=new ArrayList<>(all(e));body.remove(retained);Deque<Search> pending=new ArrayDeque<>();pending.push(new Search(body,Collections.emptyList()));
+                        while(!pending.isEmpty()){
+                            work.run();if(++states>request.capacity)throw new IllegalStateException("Discovery state limit");Search state=pending.pop();
+                            if(state.body.isEmpty()){if(found.size()==request.capacity||request.steps.size()+found.size()>=request.policy.steps)throw new IllegalStateException("Complete discovery recipe limit");found.add(new Step(key,branch,retained,state.selected));continue;}
+                            Pattern first=state.body.get(0);
+                            for(Donor reference:pool){work.run();if(positive(reference)==first.positive)continue;String predicate;int arity;if(reference.original){DomainDescriptor d=descriptor(entries.get(reference.reference));predicate=d.predicate;arity=d.arity;}else{Atom atom=products.get((int)reference.reference).atom;predicate=atom.predicate;arity=atom.arguments.size();}if(!predicate.equals(first.predicate)||arity!=first.arguments.size())continue;
+                                Unit unit=donor(reference);Substitution substitution=opposite(unit,first);if(substitution==null)continue;List<Donor> selected=new ArrayList<>(state.selected);selected.add(reference);if(pending.size()==request.capacity)throw new IllegalStateException("Discovery frontier limit");pending.push(new Search(apply(state.body,1,substitution),selected));
+                            }
                         }
                     }
                 }
@@ -399,9 +408,9 @@ public final class ContextDependentProductionInspection {
         ContextDependentReplayInspection.current(actual,expected,prefix.policy);
         try{
             Set<Integer> visible=new LinkedHashSet<>();for(int i=0;i<prefix.steps.size();i++)visible.add(i);
-            try(Candidate first=new Candidate(ContextDependentReplayInspection.project(actual,expected,prefix.policy,true),Originals.of(expected),prefix)){
+            try(Candidate first=new Candidate(ContextDependentReplayInspection.project(actual,expected,prefix.policy,true),Originals.of(expected),prefix,true)){
                 List<Step> found=first.discover(active,visible);String digest=first.digest();
-                try(Candidate second=new Candidate(ContextDependentReplayInspection.project(actual,expected,prefix.policy,true),Originals.of(expected),prefix)){
+                try(Candidate second=new Candidate(ContextDependentReplayInspection.project(actual,expected,prefix.policy,true),Originals.of(expected),prefix,true)){
                     List<Step> again=second.discover(active,visible);if(!sameSteps(found,again)||!digest.equals(second.digest()))throw new IllegalStateException("Different fresh primary-only recipe discovery");
                 }
                 first.current();return Collections.unmodifiableList(new ArrayList<>(found));

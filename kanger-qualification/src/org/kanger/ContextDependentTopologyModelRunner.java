@@ -22,6 +22,27 @@ public final class ContextDependentTopologyModelRunner {
     private static Mind memory()throws Exception{User u=new User();Mind m=new Mind(u);u.setCurrentMind(m);return m;}
     private static void raw(Mind m,String text)throws Exception{m.compileLine(text,false,new LinkedList<ITerm>());}
     private static SemanticTermSnapshot value(String text)throws Exception{Mind m=memory();Rule r=(Rule)m.compileLine("!value("+text+");",false,new LinkedList<ITerm>());return SemanticTermSnapshot.capture(r.getDomain().get(0).getValue(m));}
+    private static void discoverSignedClauses() throws Exception {
+        Mind mind = memory();
+        Rule rule = (Rule) mind.compileLine("!@x enabled(x)->allowed(x), tracked(x);", false, new LinkedList<ITerm>());
+        Rule donor = (Rule) mind.compileLine("!enabled(John);", false, new LinkedList<ITerm>());
+        Member member = member(mind,new UUID(0,6115),1,true);
+        ContextDependentReplayInspection.Policy policy =
+                new ContextDependentReplayInspection.Policy(2000000,100,16,1000000,10000);
+        ContextDependentProductionInspection.Request prefix =
+                new ContextDependentProductionInspection.Request(policy, 100, Collections.emptyList(), true);
+        List<ContextDependentProductionInspection.Step> steps = ContextDependentProductionInspection.discoverPrimary(
+                mind, member.inventory, prefix, new LinkedHashSet<>(Arrays.asList(rule.getId(), donor.getId())));
+        require(steps.size()==2 && steps.get(0).clauseIndex==0 && steps.get(1).clauseIndex==1,
+                "Bounded signed discovery retains both exact native clause positions");
+        ContextDependentProductionInspection.Result replay = ContextDependentProductionInspection.inspect(
+                mind, member.inventory, new ContextDependentProductionInspection.Request(policy,100,steps));
+        Set<String> predicates = new HashSet<>();
+        for (ContextDependentProductionInspection.Row row : replay.products) predicates.add(row.predicate);
+        require(predicates.equals(new HashSet<>(Arrays.asList("allowed","tracked"))),
+                "Independently replayed signed recipes derive both conclusions");
+    }
+
     private static void multiClauseTruth() throws Exception {
         Mind mind = memory();
         Rule rule = (Rule) mind.compileLine("!@x enabled(x)->allowed(x), tracked(x);", false, new LinkedList<ITerm>());
@@ -154,6 +175,7 @@ public final class ContextDependentTopologyModelRunner {
         Result impossible=inspect(pm,rm,pm,true);
         require(impossible.status!=Status.AUDITED_SUPPLIED,"same-a across-b prohibition cannot receive compatible model verdict");
         multiClauseTruth();
+        discoverSignedClauses();
         System.out.println("CONTEXT_DEPENDENT_TOPOLOGY_MODEL_PASS checks="+checks);
     }
 }
