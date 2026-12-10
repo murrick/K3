@@ -1391,6 +1391,46 @@ class CommuneQuantifiedAnswerTest {
         }
     }
 
+    @Test void signedClauseReplayChecksTheOtherClauseForConflicts() throws Exception {
+        User detached = new User();
+        Mind primary = new Mind(detached);
+        detached.setCurrentMind(primary);
+        org.kanger.units.Rule rule = (org.kanger.units.Rule) primary.compileLine(
+                "!@x enabled(x)->allowed(x), tracked(x);", false, new java.util.LinkedList<>());
+        org.kanger.interfaces.IRule donor = (org.kanger.interfaces.IRule) primary.compileLine(
+                "!enabled(John);", false, new java.util.LinkedList<>());
+        primary.compileLine("!~tracked(John);", false, new java.util.LinkedList<>());
+        ContextProductionInventory originals = ContextProductionInventory.inspect(
+                primary, new java.util.UUID(0, 1), 1, true, Collections.emptyList(), 100);
+        int branch = -1, retained = -1;
+        for (int i = 0; i < rule.getTree().size(); i++) {
+            List<org.kanger.units.Domain> clause = rule.getTree().get(i);
+            for (int j = 0; j < clause.size(); j++) {
+                org.kanger.units.Domain atom = clause.get(j);
+                if (atom.isAntc() && "allowed".equals(atom.getPredicate(primary).getName(primary))) {
+                    branch = i;
+                    retained = j;
+                }
+            }
+        }
+        assertTrue(branch >= 0);
+        org.kanger.ContextDependentReplayInspection.Policy policy =
+                new org.kanger.ContextDependentReplayInspection.Policy(2000000,100,16,1000000,10000);
+        org.kanger.ContextDependentProductionInspection.Step step =
+                new org.kanger.ContextDependentProductionInspection.Step(rule.getId(), branch, retained,
+                        Collections.singletonList(org.kanger.ContextDependentProductionInspection.Donor.original(donor.getId())));
+        org.kanger.ContextDependentProductionInspection.Request request =
+                new org.kanger.ContextDependentProductionInspection.Request(policy, 100, Collections.singletonList(step));
+        org.kanger.ContextDependentProductionInspection.Result result =
+                org.kanger.ContextDependentProductionInspection.inspect(primary, originals, request);
+        assertEquals(1, result.products.size());
+        assertEquals("allowed", result.products.get(0).predicate);
+        assertEquals(1, result.originalUnitRefutations.size());
+        assertEquals(rule.getId(), result.originalUnitRefutations.get(0).constraint.rule);
+        assertThrows(IllegalArgumentException.class,
+                () -> org.kanger.ContextDependentProductionReplay.capture(primary, originals, request));
+    }
+
     @Test void ordinaryDependentReplayStillUsesAndReadsV1() throws Exception {
         User detached = new User();
         Mind primary = new Mind(detached);
