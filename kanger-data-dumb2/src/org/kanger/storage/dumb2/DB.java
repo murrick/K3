@@ -1790,8 +1790,6 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         names.put(local.context, sourceLocator());
         int remaining = 1000 - local.rows.size();
         for (ContextConnection pin : candidate.getConnections()) {
-            if (!pin.getInitialization().isEmpty())
-                throw new IllegalStateException("Dependent qualification requires uninitialized pins");
             Mind layer = pin.layer();
             RevisionRef target = pin.getTarget();
             org.kanger.ContextProductionInventory rows = org.kanger.ContextProductionInventory.inspect(layer,
@@ -1800,8 +1798,19 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
             inventories.put(rows.context, rows);
             names.put(rows.context, displayFederationLocator(pin.getTargetLocation()));
             if (pin.getTrustGroup() != null) groups.put(rows.context, pin.getTrustGroup());
+            org.kanger.ContextDependentSymbolicCacheSnapshot.Snapshot checked = requirePinSymbolicSnapshot(layer, rows);
+            if (!pin.getInitialization().isEmpty()) {
+                try (ConnectionRuntime replay = new ConnectionRuntime(pin)) {
+                    org.kanger.ContextProductionInventory replayRows = org.kanger.ContextProductionInventory.inspect(
+                            replay.mind, rows.context, rows.revision, false, pin.getInitialization(), rows.rows.size());
+                    org.kanger.ContextDependentSymbolicCacheEquivalence.verify(
+                            layer, checked, replay.mind, requirePinSymbolicSnapshot(replay.mind, replayRows));
+                } catch (UnsupportedOperationException unsupported) {
+                    throw new IllegalStateException("Dependent member replay is outside symbolic coverage", unsupported);
+                }
+            }
             members.add(new org.kanger.ContextDependentSymbolicFamilyInspection.Member(
-                    layer, requirePinSymbolicSnapshot(layer, rows), pin.getTrustGroup()));
+                    layer, checked, pin.getTrustGroup()));
         }
         org.kanger.ContextDependentModelSearchInspection.Result checked =
                 org.kanger.ContextDependentSymbolicFamilyInspection.inspect(
@@ -1830,10 +1839,12 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
         try {
             validateTopologyFamily(source, revision, candidate);
         } catch (org.kanger.exception.ContextProductionCommitException incomplete) {
-            if (!isTopologySetBindingIncomplete(incomplete)) throw incomplete;
+            boolean mixed = hasIncompleteBindingReason(incomplete, MIXED_PREFIX_BINDING);
+            if (!mixed && !isTopologySetBindingIncomplete(incomplete)) throw incomplete;
             try {
                 org.kanger.DmzCandidateSession.requireSettledPhysicalQ(source);
-                requireAuditedTerminalTopology(source, revision, candidate);
+                if (mixed) requireModelledPinFamily(source, revision, candidate);
+                else requireAuditedTerminalTopology(source, revision, candidate);
             } catch (IllegalArgumentException | IllegalStateException unsupported) {
                 incomplete.addSuppressed(unsupported);
                 throw incomplete;

@@ -1291,6 +1291,25 @@ class CommuneQuantifiedAnswerTest {
             assertEquals(written, data.getRevision());
             assertEquals(reopened.getTarget(), data.dmzTopology().get(0).getTarget());
             assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
+            String privateFact = "!~note(Forbidden);";
+            data.applyConnectionCommand(mind, "Parents", privateFact);
+            ContextConnection initialized = data.dmzTopology().get(0);
+            assertEquals(Collections.singletonList(privateFact), initialized.getInitialization());
+            assertEquals(written, data.getRevision());
+            org.kanger.exception.ContextPairConflictException privateConflict = assertThrows(
+                    org.kanger.exception.ContextPairConflictException.class,
+                    () -> data.applyConnectionCommand(mind, "Parents", "!~note(John);"));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, privateConflict.getErrorCode());
+            assertSame(initialized, data.dmzTopology().get(0));
+            long initializedRevision = data.saveConnections(mind);
+            close();
+            open("Source");
+            assertEquals(initializedRevision, data.getRevision());
+            ContextConnection restored = data.dmzTopology().get(0);
+            assertEquals(initialized.getTarget(), restored.getTarget());
+            assertEquals(Collections.singletonList(privateFact), restored.getInitialization());
+            assertEquals(Boolean.FALSE, restored.layer().query("?note(Forbidden);"));
+            assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
         } finally {
             if (prior == null) System.clearProperty(flag);
             else System.setProperty(flag, prior);
