@@ -1280,6 +1280,17 @@ class CommuneQuantifiedAnswerTest {
             assertEquals("own", reopened.getTrustGroup());
             assertEquals(Boolean.TRUE, mind.query("?$y parent(y,John);", null, false));
             assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
+            assertTrue(mind.query("!note(John);", null, false));
+            long written = data.getRevision();
+            assertTrue(written > saved);
+            assertEquals(Boolean.TRUE, mind.query("?note(John);", null, false));
+            org.kanger.exception.ContextPairConflictException refused = assertThrows(
+                    org.kanger.exception.ContextPairConflictException.class,
+                    () -> mind.query("!parent(John,John);", null, false));
+            assertEquals(org.kanger.enums.StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT, refused.getErrorCode());
+            assertEquals(written, data.getRevision());
+            assertEquals(reopened.getTarget(), data.dmzTopology().get(0).getTarget());
+            assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
         } finally {
             if (prior == null) System.clearProperty(flag);
             else System.setProperty(flag, prior);

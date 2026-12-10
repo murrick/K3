@@ -707,12 +707,14 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
                     // Native qualification can prove a pair or Source-anchored composition conflict.
                     validateEffectiveConnections((Mind) proposed, workingConnections);
                     nativeQualified = true;
-                    if (!isPendingSetBindingIncomplete(failure)) throw failure;
+                    boolean mixed = hasPendingBindingReason(failure, MIXED_PREFIX_BINDING);
+                    if (!mixed && !isPendingSetBindingIncomplete(failure)) throw failure;
                     int rows = org.kanger.ContextUniversalCandidateRequest.DEFAULTS.get("rows");
                     try (ContextPendingProductionSnapshotSession lease =
                                  ContextPendingProductionSnapshotSession.open(this, (Mind) proposed, rows)) {
-                        requireAuditedTerminalTopology((Mind) proposed,
-                                new RevisionRef(getContextId(), getRevision()), workingConnections);
+                        RevisionRef revision = new RevisionRef(getContextId(), getRevision());
+                        if (mixed) requireModelledPinFamily((Mind) proposed, revision, workingConnections);
+                        else requireAuditedTerminalTopology((Mind) proposed, revision, workingConnections);
                         lease.requireCurrent();
                     } catch (IllegalArgumentException | IllegalStateException unsupported) {
                         failure.addSuppressed(unsupported);
@@ -1538,8 +1540,7 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
             validateSettledFamily(source);
         } catch (org.kanger.exception.ContextProductionCommitException incomplete) {
             boolean set = isPendingSetBindingIncomplete(incomplete);
-            boolean mixed = hasIncompleteBindingReason(incomplete, "Pending X binding incomplete: " + MIXED_PREFIX_BINDING)
-                    || hasIncompleteBindingReason(incomplete, "Pending foreign binding incomplete: " + MIXED_PREFIX_BINDING);
+            boolean mixed = hasPendingBindingReason(incomplete, MIXED_PREFIX_BINDING);
             if (!set && !mixed) throw incomplete;
             try {
                 org.kanger.DmzCandidateSession.requireSettledPhysicalQ(source);
@@ -1554,12 +1555,13 @@ public final class DB implements IData, IContextFederation, org.kanger.interface
     }
 
     private static boolean isPendingSetBindingIncomplete(org.kanger.exception.ContextProductionCommitException failure) {
-        Throwable cause = failure.getCause();
-        if (failure.getErrorCode() != StorageLifecycleErrorCode.STORAGE_CONTEXT_INCOMPLETE || cause == null)
-            return false;
-        String reason = cause.getMessage();
-        String setBinding = " binding incomplete: Native unordered-set patterns require structured term qualification";
-        return ("Pending X" + setBinding).equals(reason) || ("Pending foreign" + setBinding).equals(reason);
+        return hasPendingBindingReason(failure, "Native unordered-set patterns require structured term qualification");
+    }
+
+    private static boolean hasPendingBindingReason(
+            org.kanger.exception.ContextProductionCommitException failure, String reason) {
+        return hasIncompleteBindingReason(failure, "Pending X binding incomplete: " + reason)
+                || hasIncompleteBindingReason(failure, "Pending foreign binding incomplete: " + reason);
     }
 
     @Override
