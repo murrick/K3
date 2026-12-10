@@ -30,7 +30,7 @@ public final class ContextDependentCacheProofInspection {
     }
     private static Result proveGroundClauses(Mind mind, ContextProductionInventory inventory,
             NativeDependentPrimaryTheory theory, Set<Long> targets, Runnable work) throws Exception {
-        need(!targets.isEmpty() && targets.size() <= POLICY.steps, "Bounded ground projection coverage required");
+        need(targets.size() <= POLICY.steps, "Bounded ground projection coverage required");
         List<Step> steps = ContextDependentCacheAncestryInspection.groundProjectionSteps(mind, inventory, targets);
         List<Step> rebuilt = new ArrayList<>();
         List<Binding> bindings = new ArrayList<>();
@@ -60,12 +60,10 @@ public final class ContextDependentCacheProofInspection {
             ContextDependentRootCacheInspection.Result roots=ContextDependentRootCacheInspection.inspect(mind,inventory);need(roots.status==ContextDependentRootCacheInspection.Status.INSPECTED,"Root classification incomplete: "+roots.reason);
             NativeDependentPrimaryTheory theory=NativeDependentPrimaryTheory.rebuild(mind,inventory,null);Map<Long,Long> originals=new HashMap<>();for(Map.Entry<Long,Long> entry:theory.ids.entrySet())originals.put(entry.getValue(),entry.getKey());
             Runnable work=ContextGroundProductionRounds.budget(1000000);
-            if (!roots.remaining.isEmpty()) {
-                for (ContextProductionInventory.Row row : inventory.primary) {
-                    work.run();
-                    if (((Rule)mind.getRules().get(row.nativeRule)).getTree().size() > 1)
-                        return proveGroundClauses(mind, inventory, theory, roots.remaining, work);
-                }
+            for (ContextProductionInventory.Row row : inventory.primary) {
+                work.run();
+                if (((Rule)mind.getRules().get(row.nativeRule)).getTree().size() > 1)
+                    return proveGroundClauses(mind, inventory, theory, roots.remaining, work);
             }
             Set<Long> active=new LinkedHashSet<>();for(ContextProductionInventory.Row row:theory.inventory.primary){work.run();Rule original=(Rule)theory.copy.getRules().get(row.nativeRule);if(NativeDependentProductionRows.unit(original))active.add(row.nativeRule);else{org.kanger.ContextProductionCapture.Clause clause=NativeDependentProductionRows.ordinary(original,theory.copy,work);int heads=0;for(org.kanger.ContextProductionCapture.Atom atom:clause.literals)if(atom.positive)heads++;if(clause.literals.size()==2&&heads==1)active.add(row.nativeRule);}}
             List<Step> steps=new ArrayList<>();ContextDependentProductionInspection.Result checked=null;List<Binding> bindings=null;

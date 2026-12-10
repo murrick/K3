@@ -41,10 +41,10 @@ public final class ContextDependentProductionReplay {
     private static int count(DataInputStream in,int maximum)throws Exception {int count=in.readInt();if(count<0||count>maximum)throw new IOException("Original-only count limit");return count;}
     public static Saved capture(Mind actual,ContextProductionInventory expected,Request request)throws Exception {
         if(actual==null||request==null)throw new IllegalArgumentException("Actual original inventory and complete production recipe required");if(request.signed)throw new IllegalArgumentException("Portable Horn replay has no signed residual recipe encoding");
-        int version=request.steps.stream().anyMatch(step -> step.clauseIndex>=0)?CLAUSE_VERSION:LEGACY_VERSION;
         Policy policy=request.policy;ContextDependentReplayInspection.current(actual,expected,policy);
         try {
             Result evidence=ContextDependentProductionInspection.inspect(actual,expected,request);ContextDependentProductionInspection.Originals originals=ContextDependentProductionInspection.Originals.of(expected);
+            int version=evidence.multiClause?CLAUSE_VERSION:LEGACY_VERSION;
             Budget budget=new Budget(policy);Buffer buffer=new Buffer(policy.bytes);DataOutputStream out=new DataOutputStream(buffer);out.writeInt(MAGIC);out.writeInt(version);out.writeLong(originals.context.getMostSignificantBits());out.writeLong(originals.context.getLeastSignificantBits());out.writeLong(originals.revision);text(out,originals.fingerprint,policy,budget);
             out.writeInt(originals.rows.size());for(Map.Entry<Long,String> row:originals.rows.entrySet()){budget.take(1);out.writeLong(row.getKey());text(out,row.getValue(),policy,budget);}
             out.writeInt(request.capacity);out.writeInt(request.steps.size());
@@ -65,22 +65,20 @@ public final class ContextDependentProductionReplay {
         int rows=count(in,policy.rows);Map<Long,String> originals=new LinkedHashMap<>();long previous=-1;
         for(int i=0;i<rows;i++){budget.take(1);long id=in.readLong();if(id<=previous)throw new IOException("Original occurrences must be distinct and ordered");previous=id;originals.put(id,text(in,policy,budget));}
         int capacity=count(in,maximumCapacity);if(capacity==0)throw new IOException("Positive replay capacity required");int steps=count(in,policy.steps);List<Step> recipe=new ArrayList<>();
-        boolean explicitClause=false;
         for(int i=0;i<steps;i++) {
             budget.take(1);long rule=in.readLong();if(!originals.containsKey(rule))throw new IOException("Missing whole Horn occurrence");
             int clause=-1;
             if(version==CLAUSE_VERSION){
                 budget.take(1);clause=in.readInt();
                 if(clause< -1)throw new IOException("Invalid production clause index");
-                explicitClause|=clause>=0;
             }
             int count=count(in,policy.steps);List<Donor> donors=new ArrayList<>();
             for(int j=0;j<count;j++){budget.take(1);int tag=in.readUnsignedByte();long reference=in.readLong();if(tag==0){if(!originals.containsKey(reference))throw new IOException("Missing original donor occurrence");donors.add(Donor.original(reference));}else if(tag==1){if(reference<0||reference>=i)throw new IOException("Only earlier generated steps may be referenced");donors.add(Donor.product((int)reference));}else throw new IOException("Unknown production donor tag");}
             recipe.add(new Step(rule,clause,-1,donors));
         }
-        if(version==CLAUSE_VERSION&&!explicitClause)throw new IOException("Missing explicit clause in production replay v2");
         String claimed=text(in,policy,budget);if(!claimed.matches("[0-9a-f]{64}")||in.available()!=0)throw new IOException("Invalid final graph digest or trailing production data");
         Result result=ContextDependentProductionInspection.reconstruct(new ContextDependentProductionInspection.Originals(context,revision,view,originals),new Request(policy,capacity,recipe));
+        if(result.multiClause!=(version==CLAUSE_VERSION))throw new IOException("Production replay version does not match the original clauses");
         if(!MessageDigest.isEqual(unhex(claimed),unhex(result.auditDigest)))throw new IOException("Different graph reconstructed from original knowledge and recipe");return result;
     }
 }

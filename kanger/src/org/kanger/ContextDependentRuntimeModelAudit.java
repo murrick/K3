@@ -20,13 +20,16 @@ final class ContextDependentRuntimeModelAudit {
     private Shape nativeShape(Member member,Runnable work)throws Exception{
         Shape shape=new Shape();need(member.inventory.dependentPrimaryView(),"Whole primary-only actual runtime model basis required");
         for(ContextProductionInventory.Row row:member.inventory.primary){interrupt();work.run();Source source=new Source(member.inventory.context,member.inventory.revision,row.nativeRule,member.inventory.localX,"inventory:"+member.inventory.fingerprint);need(sources.add(source),"Distinct physical original runtime Source required");Rule rule=(Rule)member.actual.getRules().get(row.nativeRule);
-            need(rule!=null&&rule.getId()==row.nativeRule&&row.origin.equals(rule.getOrigin())&&!rule.isQuery()&&!rule.isGenerated()&&!rule.isDeleted(member.actual)&&rule.getTree().size()==1&&!rule.getTree().get(0).isEmpty(),"Exact actual native primary clause required");
-            if(rule.getTree().get(0).size()==1&&rule.getTree().get(0).get(0).isAntc()){
+            need(rule!=null&&rule.getId()==row.nativeRule&&row.origin.equals(rule.getOrigin())&&!rule.isQuery()&&!rule.isGenerated()&&!rule.isDeleted(member.actual)&&!rule.getTree().isEmpty(),"Exact actual native primary clause required");
+            if(NativeDependentProductionRows.unit(rule)){
                 NativePrenexUnitScope prefix=NativePrenexUnitScope.observeFactoryRow(row.nativeRule,member.actual,work);shape.vocabulary.add(new Signature(prefix.predicate,prefix.slots.size()));
                 for(int i=0;i<prefix.binders.size();i++){work.run();NativePrenexUnitScope.Binder b=prefix.binders.get(i);if(!b.universal){Function f=new Function(source,i);need(declarations.put(f,b.precedingUniversals.size())==null,"Unique actual dependency function declaration");shape.functions.add(f);}}
                 for(NativePrenexUnitScope.Slot slot:prefix.slots){work.run();if(slot.binder<0)shape.values.add(slot.value);}
             }else{
-                int heads=0;for(Domain d:rule.getTree().get(0)){work.run();need(!d.isSystem(member.actual)&&!d.isCalculated(member.actual),"Ordinary original runtime vocabulary required");if(d.isAntc())heads++;shape.vocabulary.add(new Signature(d.getPredicate(member.actual).getName(member.actual),d.getRange()));for(IArgument a:d.getArguments()){work.run();if(a.getType()==ArgumentType.TVARIABLE)need(((TVariable)a.getObject(member.actual)).getRuleId()==rule.getId(),"Original variable owner required");else{need(a.getType()==ArgumentType.TERM&&SemanticTermSnapshot.isOrdinaryValue(a.getValue(member.actual)),"Ordinary actual typed value required");shape.values.add(SemanticTermSnapshot.capture(a.getValue(member.actual)));}}}need(heads<=1,"Supported actual Horn clause required");
+                for (List<Domain> clause : rule.getTree()) {
+                    need(!clause.isEmpty(),"Nonempty actual Horn clause required");
+                    int heads=0;for(Domain d:clause){work.run();need(!d.isSystem(member.actual)&&!d.isCalculated(member.actual),"Ordinary original runtime vocabulary required");if(d.isAntc())heads++;shape.vocabulary.add(new Signature(d.getPredicate(member.actual).getName(member.actual),d.getRange()));for(IArgument a:d.getArguments()){work.run();if(a.getType()==ArgumentType.TVARIABLE)need(((TVariable)a.getObject(member.actual)).getRuleId()==rule.getId(),"Original variable owner required");else{need(a.getType()==ArgumentType.TERM&&SemanticTermSnapshot.isOrdinaryValue(a.getValue(member.actual)),"Ordinary actual typed value required");shape.values.add(SemanticTermSnapshot.capture(a.getValue(member.actual)));}}}need(heads<=1,"Supported actual Horn clause required");
+                }
             }
         }return shape;
     }

@@ -1476,11 +1476,10 @@ class CommuneQuantifiedAnswerTest {
         String flag = "kanger.dumb2.experimental.ordinaryFamilyQualification";
         String prior = System.setProperty(flag, "true");
         try {
-            assertTrue(mind.compile("!anchor(John);"));
+            assertTrue(mind.compile("!anchor(John); !enabled(John);"));
             long revision = data.getRevision();
             Map<String, String> refusals = new java.util.LinkedHashMap<>();
             refusals.put("Exclusive", "Single positive Horn head required");
-            refusals.put("Conjunctive", "Whole ordinary single Horn clause required");
             refusals.put("Disjunctive", "Single positive Horn head required");
             for (Map.Entry<String, String> refusal : refusals.entrySet()) {
                 org.kanger.exception.ContextProductionCommitException incomplete = assertThrows(
@@ -1493,11 +1492,15 @@ class CommuneQuantifiedAnswerTest {
                 assertEquals(revision, data.getRevision());
                 assertTrue(data.dmzTopology().isEmpty());
             }
-            for (String compatible : Arrays.asList("Constraint", "Split")) {
+            for (String compatible : Arrays.asList("Constraint", "Split", "Conjunctive")) {
                 data.connectContext(compatible, "own");
                 assertEquals(1, data.dmzTopology().size());
                 assertEquals(revision, data.getRevision());
                 assertEquals(Boolean.FALSE, mind.query("?$y @x parent(y,x);", null, false));
+                if ("Conjunctive".equals(compatible)) {
+                    assertEquals(Boolean.TRUE, mind.query("?allowed(John);", null, false));
+                    assertEquals(Boolean.TRUE, mind.query("?tracked(John);", null, false));
+                }
                 data.disconnectContext(compatible);
             }
         } finally {

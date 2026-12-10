@@ -73,8 +73,9 @@ public final class ContextDependentProductionInspection {
         public final List<Refutation> originalUnitRefutations,finalUnitRefutations;
         public final Set<Source> originals;
         public final String auditDigest;public final boolean signed;
+        final boolean multiClause;
         private Result(Candidate candidate,String digest)throws Exception {
-            signed=candidate.request.signed;
+            signed=candidate.request.signed;multiClause=!candidate.branched.isEmpty();
             Views views=new Views(candidate);List<Row> rows=new ArrayList<>();for(int i=0;i<candidate.products.size();i++)if(candidate.visibleProducts==null||candidate.visibleProducts.contains(i))rows.add(new Row(candidate.products.get(i),views));products=Collections.unmodifiableList(rows);
             originalUnitRefutations=refutations(candidate.originalConflicts);finalUnitRefutations=refutations(candidate.finalConflicts);originals=Collections.unmodifiableSet(new LinkedHashSet<>(candidate.sources.values()));auditDigest=digest;
         }
@@ -184,10 +185,6 @@ public final class ContextDependentProductionInspection {
         final Map<Long,Entry> entries=new LinkedHashMap<>();final Map<Long,Source> sources=new LinkedHashMap<>();final Map<Long,Integer> ordinals=new LinkedHashMap<>();
         final List<Unit> products=new ArrayList<>();List<Conflict> originalConflicts,finalConflicts;
         Candidate(Projection projection,Originals expected,Request request)throws Exception {
-            this(projection,expected,request,false);
-        }
-
-        Candidate(Projection projection,Originals expected,Request request,boolean discoverBranches)throws Exception {
             this.projection=projection;this.original=expected;this.request=request;work=ContextGroundProductionRounds.budget(request.policy.work);
             inventory=ContextProductionInventory.inspect(projection.mind,expected.context,expected.revision,true,Collections.emptyList(),request.policy.rows);
             if(inventory.rows.size()!=expected.rows.size()||inventory.primary.size()!=inventory.rows.size())throw new IllegalStateException("Different whole production projection, including auxiliary rows");
@@ -199,8 +196,7 @@ public final class ContextDependentProductionInspection {
                     Root root=null;
                     Clause clause=null;
                     if(NativeDependentProductionRows.unit(rule)) root=arena.capture(rule);
-                    else if (rule.getTree().size()>1
-                            && (discoverBranches || request.steps.stream().anyMatch(step -> step.rule==row.getKey() && step.clauseIndex>=0))) {
+                    else if (rule.getTree().size()>1) {
                         loadBranches(row.getKey(),rule,projection.mind);
                     } else clause=NativeDependentProductionRows.ordinary(rule,projection.mind,work);
                     entries.put(row.getKey(),new Entry(rule,projection.mind,rule.getId(),source,root,clause));
@@ -413,9 +409,9 @@ public final class ContextDependentProductionInspection {
         ContextDependentReplayInspection.current(actual,expected,prefix.policy);
         try{
             Set<Integer> visible=new LinkedHashSet<>();for(int i=0;i<prefix.steps.size();i++)visible.add(i);
-            try(Candidate first=new Candidate(ContextDependentReplayInspection.project(actual,expected,prefix.policy,true),Originals.of(expected),prefix,true)){
+            try(Candidate first=new Candidate(ContextDependentReplayInspection.project(actual,expected,prefix.policy,true),Originals.of(expected),prefix)){
                 List<Step> found=first.discover(active,visible);String digest=first.digest();
-                try(Candidate second=new Candidate(ContextDependentReplayInspection.project(actual,expected,prefix.policy,true),Originals.of(expected),prefix,true)){
+                try(Candidate second=new Candidate(ContextDependentReplayInspection.project(actual,expected,prefix.policy,true),Originals.of(expected),prefix)){
                     List<Step> again=second.discover(active,visible);if(!sameSteps(found,again)||!digest.equals(second.digest()))throw new IllegalStateException("Different fresh primary-only recipe discovery");
                 }
                 first.current();return Collections.unmodifiableList(new ArrayList<>(found));
