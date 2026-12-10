@@ -1375,11 +1375,40 @@ class CommuneQuantifiedAnswerTest {
             assertEquals("tracked", replay.products.get(1).predicate);
             assertEquals(rule.getId(), replay.products.get(0).rule.rule);
             assertEquals(rule.getId(), replay.products.get(1).rule.rule);
-            assertThrows(IllegalArgumentException.class,
-                    () -> org.kanger.ContextDependentProductionReplay.capture(primary, originals, recipe));
+            org.kanger.ContextDependentProductionReplay.Saved packet =
+                    org.kanger.ContextDependentProductionReplay.capture(primary, originals, recipe);
+            assertEquals(2, java.nio.ByteBuffer.wrap(packet.bytes()).getInt(4));
+            org.kanger.ContextDependentProductionInspection.Result reopened =
+                    org.kanger.ContextDependentProductionReplay.reopen(packet.bytes(), packet.pin, policy, 100);
+            assertEquals(replay.auditDigest, reopened.auditDigest);
+            assertEquals("allowed", reopened.products.get(0).predicate);
+            assertEquals("tracked", reopened.products.get(1).predicate);
         } finally {
             close();
         }
+    }
+
+    @Test void ordinaryDependentReplayStillUsesAndReadsV1() throws Exception {
+        User detached = new User();
+        Mind primary = new Mind(detached);
+        detached.setCurrentMind(primary);
+        org.kanger.interfaces.IRule donor = (org.kanger.interfaces.IRule)
+                primary.compileLine("!enabled(John);", false, new java.util.LinkedList<>());
+        org.kanger.interfaces.IRule producer = (org.kanger.interfaces.IRule)
+                primary.compileLine("!@x enabled(x)->allowed(x);", false, new java.util.LinkedList<>());
+        ContextProductionInventory originals = ContextProductionInventory.inspect(
+                primary, new java.util.UUID(0, 1), 1, true, Collections.emptyList(), 100);
+        org.kanger.ContextDependentReplayInspection.Policy policy =
+                new org.kanger.ContextDependentReplayInspection.Policy(2000000,100,16,1000000,10000);
+        org.kanger.ContextDependentProductionInspection.Step step =
+                new org.kanger.ContextDependentProductionInspection.Step(producer.getId(), Collections.singletonList(
+                        org.kanger.ContextDependentProductionInspection.Donor.original(donor.getId())));
+        org.kanger.ContextDependentProductionReplay.Saved saved = org.kanger.ContextDependentProductionReplay.capture(
+                primary, originals, new org.kanger.ContextDependentProductionInspection.Request(
+                        policy, 100, Collections.singletonList(step)));
+        assertEquals(1, java.nio.ByteBuffer.wrap(saved.bytes()).getInt(4));
+        assertEquals(saved.evidence.auditDigest, org.kanger.ContextDependentProductionReplay.reopen(
+                saved.bytes(), saved.pin, policy, 100).auditDigest);
     }
 
     @Test void dependentConnectDistinguishesConjunctiveHeadsDisjunctionAndConstraints() throws Exception {
