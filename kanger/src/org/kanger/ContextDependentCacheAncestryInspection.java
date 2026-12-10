@@ -55,6 +55,23 @@ public final class ContextDependentCacheAncestryInspection {
             }finally{active.remove(row.getId());}
         }
     }
+    /** Recover the unique native clause for a closed current-cause projection without granting proof authority. */
+    public static int inspectGroundProjectionBranch(Mind mind, ContextProductionInventory inventory, long row)
+            throws Exception {
+        current(mind, inventory);
+        try {
+            Planner planner = new Planner(mind, inventory);
+            Rule product = planner.rows.get(row);
+            need(product != null && product.isGenerated(), "Actual generated projection row required");
+            ICause cause = planner.cause(product);
+            Rule producer = planner.actual(cause.getRule(mind));
+            Rule donor = planner.actual(cause.getDonor(mind));
+            return NativeDependentProductionRows.uniqueGroundProjectionBranch(producer, donor, product, mind, planner.work);
+        } finally {
+            current(mind, inventory);
+        }
+    }
+
     public static Result inspect(Mind mind,ContextProductionInventory inventory)throws Exception{
         if(mind==null||inventory==null)throw new IllegalArgumentException("Actual complete native inventory required");current(mind,inventory);
         try{try{

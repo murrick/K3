@@ -34,6 +34,54 @@ final class NativeDependentProductionRows {
         return ordinaryClause(rule, rule.getTree().get(0), mind, work);
     }
 
+    static int uniqueGroundProjectionBranch(Rule producer, Rule donor, Rule product, Mind mind,
+            Runnable work) throws Exception {
+        ContextProductionCapture.Atom input = groundUnit(donor, mind, work);
+        ContextProductionCapture.Atom output = groundUnit(product, mind, work);
+        int match = -1;
+        List<List<Domain>> tree = producer.getTree();
+        for (int i = 0; i < tree.size(); i++) {
+            Clause clause = ordinaryClause(producer, tree.get(i), mind, work);
+            if (clause.literals.size() != 2 || clause.literals.get(0).positive == clause.literals.get(1).positive)
+                throw new IllegalStateException("Single-body Horn clauses required for ground projection");
+            ContextProductionCapture.Atom first = clause.literals.get(0);
+            ContextProductionCapture.Atom head = first.positive ? first : clause.literals.get(1);
+            ContextProductionCapture.Atom body = first.positive ? clause.literals.get(1) : first;
+            Map<Integer, SemanticTermSnapshot> bindings = new HashMap<>();
+            if (matchGroundAtom(body, input, bindings, work) && matchGroundAtom(head, output, bindings, work)) {
+                if (match >= 0) throw new IllegalStateException("Multiple native clauses match the same ground projection");
+                match = i;
+            }
+        }
+        if (match < 0) throw new IllegalStateException("No native clause matches the ground projection");
+        return match;
+    }
+
+    private static ContextProductionCapture.Atom groundUnit(Rule rule, Mind mind, Runnable work) throws Exception {
+        if (!unit(rule)) throw new IllegalStateException("Positive ground projection unit required");
+        List<Domain> branch = rule.getTree().get(0);
+        for (IArgument argument : branch.get(0).getArguments()) {
+            work.run();
+            if (argument.getType() != ArgumentType.TERM)
+                throw new IllegalStateException("Ground projection arguments required");
+        }
+        return Clause.instantiateSetClause(branch, rule, mind, Collections.emptyMap(), work).literals.get(0);
+    }
+
+    private static boolean matchGroundAtom(ContextProductionCapture.Atom pattern, ContextProductionCapture.Atom ground,
+            Map<Integer, SemanticTermSnapshot> bindings, Runnable work) {
+        if (!pattern.predicate.equals(ground.predicate) || pattern.arguments.size() != ground.arguments.size())
+            return false;
+        for (int i = 0; i < pattern.arguments.size(); i++) {
+            work.run();
+            ContextProductionCapture.Slot slot = pattern.arguments.get(i);
+            SemanticTermSnapshot value = ground.arguments.get(i).value;
+            SemanticTermSnapshot expected = slot.variable < 0 ? slot.value : bindings.putIfAbsent(slot.variable, value);
+            if (expected != null && !expected.semanticallyEquals(value, work)) return false;
+        }
+        return true;
+    }
+
     private static Clause ordinaryClause(Rule rule, List<Domain> branch, Mind mind, Runnable work) throws Exception {
         work.run();
         if (rule.isQuery() || rule.isGenerated() || rule.isDeleted(mind) || branch.isEmpty())

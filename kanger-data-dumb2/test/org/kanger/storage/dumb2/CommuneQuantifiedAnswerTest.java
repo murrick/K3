@@ -1326,16 +1326,26 @@ class CommuneQuantifiedAnswerTest {
                     mind, data.getContextId(), data.getRevision(), true, Collections.emptyList(), 100);
             long producer = originalRule(inventory, declaration);
             long donor = originalRule(inventory, "!enabled(John);");
-            Set<String> outputs = new HashSet<>();
+            Map<String, Integer> outputs = new HashMap<>();
             for (ContextProductionInventory.Row row : inventory.generated) {
                 org.kanger.units.Rule result = (org.kanger.units.Rule) mind.getRules().get(row.nativeRule);
                 for (org.kanger.interfaces.ICause cause : result.getCauses()) {
                     if (cause.getRule(mind).getId() == producer && cause.getDonor(mind) != null
                             && cause.getDonor(mind).getId() == donor)
-                        outputs.add(result.getDomain().getPredicate(mind).getName(mind));
+                        outputs.put(result.getDomain().getPredicate(mind).getName(mind),
+                                org.kanger.ContextDependentCacheAncestryInspection.inspectGroundProjectionBranch(
+                                        mind, inventory, row.nativeRule));
                 }
             }
-            assertEquals(new HashSet<>(Arrays.asList("allowed", "tracked")), outputs);
+            assertEquals(new HashSet<>(Arrays.asList("allowed", "tracked")), outputs.keySet());
+            assertEquals(new HashSet<>(Arrays.asList(0, 1)), new HashSet<>(outputs.values()));
+            org.kanger.units.Rule original = (org.kanger.units.Rule) mind.getRules().get(producer);
+            for (Map.Entry<String, Integer> entry : outputs.entrySet()) {
+                String head = null;
+                for (org.kanger.units.Domain atom : original.getTree().get(entry.getValue()))
+                    if (atom.isAntc()) head = atom.getPredicate(mind).getName(mind);
+                assertEquals(entry.getKey(), head);
+            }
             org.kanger.ContextDependentCacheProofInspection.Result checked =
                     org.kanger.ContextDependentCacheProofInspection.inspect(mind, inventory);
             assertEquals(org.kanger.ContextDependentCacheProofInspection.Status.INCOMPLETE, checked.status);
