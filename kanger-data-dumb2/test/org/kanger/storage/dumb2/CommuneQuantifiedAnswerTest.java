@@ -1501,7 +1501,24 @@ class CommuneQuantifiedAnswerTest {
                     assertEquals(Boolean.TRUE, mind.query("?allowed(John);", null, false));
                     assertEquals(Boolean.TRUE, mind.query("?tracked(John);", null, false));
                 }
-                data.disconnectContext(compatible);
+                if (!"Conjunctive".equals(compatible)) data.disconnectContext(compatible);
+            }
+            String edit = "!enabled(John);";
+            RevisionRef target = data.dmzTopology().get(0).getTarget();
+            data.applyConnectionCommand(mind, "Conjunctive", edit);
+            assertEquals(revision, data.getRevision());
+            long saved = data.saveConnections(mind);
+            close();
+            open("Source");
+            assertEquals(saved, data.getRevision());
+            ContextConnection restored = data.dmzTopology().get(0);
+            assertEquals(target, restored.getTarget());
+            assertEquals(Collections.singletonList(edit), restored.getInitialization());
+            assertEquals(Boolean.TRUE, restored.layer().query("?allowed(John);"));
+            assertEquals(Boolean.TRUE, restored.layer().query("?tracked(John);"));
+            try (SnapshotMindRuntime physical = SnapshotMindRuntime.open(
+                    restored.getTargetLocation(), target, "Conjunctive")) {
+                assertNotEquals(Boolean.TRUE, physical.getMind().query("?enabled(John);"));
             }
         } finally {
             if (prior == null) System.clearProperty(flag);
