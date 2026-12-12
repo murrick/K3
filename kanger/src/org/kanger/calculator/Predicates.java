@@ -30,6 +30,7 @@ import org.kanger.enums.ArgumentType;
 import org.kanger.enums.DataType;
 import org.kanger.enums.LibMode;
 import org.kanger.enums.LogMode;
+import org.kanger.interfaces.IArgument;
 import org.kanger.interfaces.IReactor;
 import org.kanger.interfaces.ITerm;
 import org.kanger.primitives.Argument;
@@ -46,6 +47,81 @@ import java.util.regex.Pattern;
 public class Predicates {
 
 
+    private enum Comparison {
+        EQUAL, DIFFERENT, UNKNOWN;
+
+        int result(boolean negated) {
+            if (this == UNKNOWN) return -1;
+            return (this == EQUAL) != negated ? 1 : 0;
+        }
+    }
+
+    private static Comparison compareValues(ITerm left, ITerm right) {
+        if (left == null || right == null) return Comparison.UNKNOWN;
+        if (left == right) return Comparison.EQUAL;
+        if (left.isCVariable() || right.isCVariable()) {
+            return left.isCVariable() && right.isCVariable()
+                    && left.getId() >= 0 && left.getId() == right.getId()
+                    ? Comparison.EQUAL : Comparison.UNKNOWN;
+        }
+        if (!containsAbstract(left) && !containsAbstract(right)) {
+            return left.equalsTo(right) ? Comparison.EQUAL : Comparison.DIFFERENT;
+        }
+        if (left.getType() != right.getType()) return Comparison.UNKNOWN;
+        boolean equal = left.getType() == DataType.SET
+                ? sameAbstractSet(left.getValue(), right.getValue())
+                : sameStructure(left.getValue(), right.getValue());
+        return equal ? Comparison.EQUAL : Comparison.UNKNOWN;
+    }
+
+    private static boolean sameAbstractSet(Object left, Object right) {
+        if (!(left instanceof Collection<?>) || !(right instanceof Collection<?>)) return false;
+        Collection<?> members = (Collection<?>) left;
+        List<?> unmatched = new ArrayList<>((Collection<?>) right);
+        if (members.size() != unmatched.size()) return false;
+        for (Object member : members) {
+            Iterator<?> candidates = unmatched.iterator();
+            boolean matched = false;
+            while (candidates.hasNext()) {
+                if (sameStructure(member, candidates.next())) {
+                    candidates.remove();
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) return false;
+        }
+        return true;
+    }
+
+    private static boolean containsAbstract(ITerm term) {
+        if (term.isCVariable()) return true;
+        Object value = term.getValue();
+        if (value instanceof ITerm) return containsAbstract((ITerm) value);
+        if (value instanceof Collection<?>) {
+            for (Object member : (Collection<?>) value) {
+                if (member instanceof ITerm && containsAbstract((ITerm) member)) return true;
+            }
+        }
+        return false;
+    }
+
+    // Pairwise equality proves identity of the structure. A failed pairing
+    // with an abstract member remains inconclusive.
+    private static boolean sameStructure(Object left, Object right) {
+        if (left instanceof ITerm && right instanceof ITerm) {
+            return compareValues((ITerm) left, (ITerm) right) == Comparison.EQUAL;
+        }
+        if (!(left instanceof Collection<?>) || !(right instanceof Collection<?>)) return false;
+        Collection<?> leftMembers = (Collection<?>) left, rightMembers = (Collection<?>) right;
+        if (leftMembers.size() != rightMembers.size()) return false;
+        Iterator<?> other = rightMembers.iterator();
+        for (Object member : leftMembers) {
+            if (!sameStructure(member, other.next())) return false;
+        }
+        return true;
+    }
+
     private final transient Mind mind;
     private final Map<String, Operation> sysOps = new HashMap<String, Operation>() {
 
@@ -59,15 +135,9 @@ public class Predicates {
                     int i = -1;
                     ArgumentsList arg = ((Domain) o).getArguments();
 
-//                    if (arg.get(0).isFSet() /*&& arg.get(0).getF().isCalculable() && !arg.get(0).getF().getResult().isEmpty(mind) && arg.get(0).getF().isEmpty(mind)*/) {
-//                        mind.getCalculator().calculate(arg.get(0).getF(), mind.isLogging());
-//                    }
-//
-//                    if (arg.get(1).isFSet() /*&& arg.get(1).getF().isCalculable() && !arg.get(1).getF().getResult().isEmpty(mind) && arg.get(1).getF().isEmpty(mind)*/) {
-//                        mind.getCalculator().calculate(arg.get(1).getF(), mind.isLogging());
-//                    }
-
-                    if (mind.getCalculator().getFunctions().isDefined(arg.get(0)) && arg.get(1).isEmpty(mind)) {
+                    ITerm left = arg.get(0).getValue(mind);
+                    ITerm right = arg.get(1).getValue(mind);
+                    if (left != null && !containsAbstract(left) && right == null) {
                         if (((Argument) arg.get(1)).setValue(mind, arg.get(0).getValue(mind))) {
                             i = 1;
                             if (arg.get(1).getType() == ArgumentType.TVARIABLE) {
@@ -76,7 +146,7 @@ public class Predicates {
                                 mind.addTSolve(list);
                             }
                         }
-                    } else if (arg.get(0).isEmpty(mind) && mind.getCalculator().getFunctions().isDefined(arg.get(1))) {
+                    } else if (left == null && right != null && !containsAbstract(right)) {
                         if (((Argument) arg.get(0)).setValue(mind, arg.get(1).getValue(mind))) {
                             i = 1;
                             if (arg.get(0).getType() == ArgumentType.TVARIABLE) {
@@ -85,47 +155,36 @@ public class Predicates {
                                 mind.addTSolve(list);
                             }
                         }
-                    } else if (mind.getCalculator().getFunctions().isDefined(arg.get(0)) && mind.getCalculator().getFunctions().isDefined(arg.get(1))) {
-                        if (arg.get(0).getValue(mind).equalsTo(arg.get(1).getValue(mind))) {
-                            i = 1;
-                        } else { //if ((arg.createCVar(0).getValue(mind).isCVariable() && arg.createCVar(1).getValue(mind).isCVariable()) || (!arg.createCVar(0).getValue(mind).isCVariable() && !arg.createCVar(1).getValue(mind).isCVariable())) {
-
-                            Term v0 = (Term) arg.get(0).getValue(mind);
-                            Term v1 = (Term) arg.get(1).getValue(mind);
-
-
-                            if (arg.get(0).getType() == ArgumentType.TVARIABLE && !arg.get(1).isEmpty(mind)) {
-                                TValue v = mind.getCalculator().getFunctions().addTValue(arg.get(0), arg.get(1).getValue(mind));
-                                if (mind.isLogging() && v != null) {
-                                    mind.getLog().add(LogMode.ANALYZER, "Added: " + v);
-                                    mind.getLog().add(LogMode.ANALYZER, "\tFrom: " + o);
-                                    mind.getLog().add(LogMode.ANALYZER, "-------------------------------------------");
-                                }
-                            }
-                            if (arg.get(1).getType() == ArgumentType.TVARIABLE && !arg.get(0).isEmpty(mind)) {
-                                TValue v = mind.getCalculator().getFunctions().addTValue(arg.get(1), arg.get(0).getValue(mind));
-                                if (mind.isLogging() && v != null) {
-                                    mind.getLog().add(LogMode.ANALYZER, "Added: " + v);
-                                    mind.getLog().add(LogMode.ANALYZER, "\tFrom: " + o);
-                                    mind.getLog().add(LogMode.ANALYZER, "-------------------------------------------");
-                                }
-                            }
-
-                            if (arg.get(0).getType() == ArgumentType.FUNCTION
-                                    && ((Function) arg.get(0).getObject(mind)).isCalculable()) {
-                                ((Function) arg.get(0).getObject(mind)).setResult(v1);
-                                mind.getCalculator().calculate((Function) arg.get(0).getObject(mind), mind.isLogging());
-                            }
-                            if (arg.get(1).getType() == ArgumentType.FUNCTION
-                                    && ((Function) arg.get(1).getObject(mind)).isCalculable()) {
-                                ((Function) arg.get(1).getObject(mind)).setResult(v0);
-                                mind.getCalculator().calculate((Function) arg.get(1).getObject(mind), mind.isLogging());
-                            }
-
-                            i = 0;
+                    } else {
+                        Comparison comparison = compareValues(left, right);
+                        if (comparison != Comparison.DIFFERENT) {
+                            return comparison.result(false);
                         }
-//                        else //if(!arg.createCVar(0).getValue(mind).isCVariable() && !arg.createCVar(1).getValue(mind).isCVariable())
-//                            i = 0;
+                        // Retain the concrete equality operation's binding and function seeding.
+                        for (int slot = 0; slot < 2; slot++) {
+                            IArgument argument = arg.get(slot);
+                            ITerm other = slot == 0 ? right : left;
+                            if (argument.getType() == ArgumentType.TVARIABLE) {
+                                TValue value = mind.getCalculator().getFunctions().addTValue(argument, other);
+                                if (mind.isLogging() && value != null) {
+                                    mind.getLog().add(LogMode.ANALYZER, "Added: " + value);
+                                    mind.getLog().add(LogMode.ANALYZER, "\tFrom: " + o);
+                                    mind.getLog().add(LogMode.ANALYZER, "-------------------------------------------");
+                                }
+                            }
+                        }
+                        for (int slot = 0; slot < 2; slot++) {
+                            IArgument argument = arg.get(slot);
+                            ITerm other = slot == 0 ? right : left;
+                            if (argument.getType() == ArgumentType.FUNCTION) {
+                                Function function = (Function) argument.getObject(mind);
+                                if (function.isCalculable()) {
+                                    function.setResult(other);
+                                    mind.getCalculator().calculate(function, mind.isLogging());
+                                }
+                            }
+                        }
+                        i = comparison.result(false);
                     }
                     return i;
                 }
@@ -136,17 +195,8 @@ public class Predicates {
         {
             put("_ne(2)", new Operation(LibMode.PREDICATE, "_ne", 2, new IReactor() {
                 public Object run(Object o) throws Exception {
-                    int i = -1;
                     ArgumentsList arg = ((Domain) o).getArguments();
-                    if (!arg.get(0).isEmpty(mind) && !arg.get(1).isEmpty(mind)) {
-                        boolean rc = arg.get(0).getValue(mind).equalsTo(arg.get(1).getValue(mind));
-                        if (!rc) {
-                            i = 1;
-                        } else {
-                            i = 0;
-                        }
-                    }
-                    return i;
+                    return compareValues(arg.get(0).getValue(mind), arg.get(1).getValue(mind)).result(true);
                 }
             }));
         }

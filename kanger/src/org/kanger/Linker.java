@@ -1557,20 +1557,7 @@ public class Linker {
         for (Domain d : tree) {
             if (d.isSystem(mind)) {
 
-                String name = d.getPredicate(mind).toString(mind);
-                boolean equality = "_eq(2)".equals(name) || "_ne(2)".equals(name);
-                boolean abstractEquality = equality &&
-                        (CanonicalCVarInstance.isCarrier(d.get(0).getValue(mind))
-                        || CanonicalCVarInstance.isCarrier(d.get(1).getValue(mind)));
-                int res;
-                if (abstractEquality) {
-                    ITerm left = d.get(0).getValue(mind), right = d.get(1).getValue(mind);
-                    res = left != null && right != null && left.getId() == right.getId()
-                            ? ("_eq(2)".equals(name) ? 1 : 0) : -2;
-                    if (res == -2) block = true;
-                } else {
-                    res = d.execSystem(mind);
-                }
+                int res = d.execSystem(mind);
                 for (IArgument a : d.getArguments()) {
                     if (a.isEmpty(mind)) {
                         res = -2;
