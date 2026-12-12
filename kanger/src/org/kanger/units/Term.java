@@ -66,6 +66,16 @@ public class Term implements IUnit<Term>, ITerm {
     private Mind mind = null;
     private long nameId = -1;
     private long ruleId = -1;
+    private transient List<TVariable> cvarScope;
+
+    protected static void rememberCVarScope(Term declaration, List<TVariable> variables) {
+        declaration.cvarScope = java.util.Collections.unmodifiableList(new ArrayList<>(variables));
+    }
+
+    protected static List<TVariable> readCVarScope(Term declaration) {
+        return declaration.cvarScope;
+    }
+
 
     public Term() {
     }
@@ -79,7 +89,35 @@ public class Term implements IUnit<Term>, ITerm {
         construct(str);
     }
 
+    /** A key cannot enter this constructor through literal conversion. */
+    protected Term(Mind mind, long declaration, java.util.List<Long> inputs) {
+        this.mind = mind;
+        this.type = DataType.VOID;
+        this.value = new InstanceReferences(declaration, inputs);
+    }
+
+    protected static boolean hasInstanceKey(ITerm term) {
+        return term instanceof Term && ((Term) term).value instanceof InstanceReferences;
+    }
+
+    private static final class InstanceReferences extends java.util.AbstractList<Long> {
+        private final java.util.List<Long> references;
+
+        InstanceReferences(long declaration, java.util.List<Long> inputs) {
+            references = new java.util.ArrayList<>(inputs.size() + 1);
+            references.add(declaration);
+            references.addAll(inputs);
+        }
+
+        @Override public Long get(int index) { return references.get(index); }
+        @Override public int size() { return references.size(); }
+    }
+
     public ByteBuffer pack() {
+        if (value instanceof InstanceReferences) {
+            throw new IllegalStateException("Internal experimental instantiation has no persistent representation");
+        }
+
         ByteBuffer packet = new ByteBuffer()
                 .putLong(id)
                 .putLong(mindId)
@@ -407,6 +445,7 @@ public class Term implements IUnit<Term>, ITerm {
     }
 
     public String formatValue() {
+        if (value instanceof InstanceReferences) return "%instance" + value;
         if (type == DataType.INTERVAL) {
             if (value instanceof Collection && ((Collection) value).size() == 2) {
                 return ((Collection) value).toArray()[0].toString()
@@ -484,6 +523,7 @@ public class Term implements IUnit<Term>, ITerm {
 
     @Override
     public int getHash() {
+        if (value instanceof InstanceReferences) return 37 * value.hashCode() + 11;
         if (hash == 0) {
             if (value == null) {
                 hash = 0;
@@ -536,6 +576,10 @@ public class Term implements IUnit<Term>, ITerm {
 
     @Override
     public boolean equalsTo(Term to) {
+        if (value instanceof InstanceReferences || to != null && to.value instanceof InstanceReferences) {
+            return to != null && value instanceof InstanceReferences
+                    && to.value instanceof InstanceReferences && value.equals(to.value);
+        }
         if (to == null || type != to.getType() || getHash() != to.getHash()) {
             return false;
         }

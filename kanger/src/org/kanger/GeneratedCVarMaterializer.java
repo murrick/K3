@@ -4,6 +4,8 @@
  * Copyright (c) 2026 Dmitry G. Quznetsov
  */
 package org.kanger;
+import org.kanger.enums.ArgumentType;
+import java.util.List;
 
 import org.kanger.enums.QueryPass;
 import org.kanger.factory.RuleFactory;
@@ -18,6 +20,8 @@ import org.kanger.units.Term;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 
 /**
  * Canonical boundary between transient Linker C-variable projections and
@@ -87,7 +91,10 @@ public final class GeneratedCVarMaterializer {
                 abstractive = true;
                 ITerm replacement = value;
                 Term original = (Term) value;
-                if (original.getParent(mind) != null) {
+                Term anchor = primaryOrigin(original, mind);
+                if (anchor != null) {
+                    replacement = anchor;
+                } else if (original.getParent(mind) != null) {
                     replacement = replacements.get(value.getId());
                     if (replacement == null) {
                         replacement = mind.getTerms().createCVar(
@@ -106,6 +113,46 @@ public final class GeneratedCVarMaterializer {
             owner.setAbstractive(true);
         }
         return result;
+    }
+
+    /** A closed primary conjunction has stable witnesses, with no universal dependency. */
+    private static Term primaryOrigin(Term term, Mind mind) throws Exception {
+        if (mind.isStorageUsed()) return null;
+        Set<Long> seen = new HashSet<>();
+        for (int depth=0;term.getParent(mind) != null;++depth) {
+            if (depth == 8 || !seen.add(term.getId())) return null;
+            term = (Term)term.getParent(mind);
+        }
+        if (term.isDomini()) return null;
+        IRule source = mind.getRules().get(term.getRuleId());
+        if (source == null || source.isGenerated() || source.isQuery() || source.isDeleted(mind)) return null;
+        if (((Rule)source).getTree().isEmpty()) return null;
+        boolean present = false;
+        for (List<Domain> branch : ((Rule)source).getTree()) {
+            if (branch.size() != 1) return null;
+            Domain domain = branch.get(0);
+            if (!domain.isComplete() || domain.isSystem(mind) || domain.isCalculated(mind)
+                    || "rule(1)".equals(domain.getPredicate(mind).toString(mind))) return null;
+            for (IArgument argument : domain.getArguments()) {
+                if (argument.getType() != ArgumentType.TERM) return null;
+                ITerm value = argument.getValue(mind);
+                if (value == null) return null;
+                if (value.getId() == term.getId()) present = true;
+                if (value.isCVariable() && (((Term)value).isDomini() || ((Term)value).getParent(mind) != null
+                        || ((Term)value).getRuleId() != source.getId())) return null;
+            }
+        }
+        return present ? term : null;
+    }
+
+    /** Only closed primary witnesses: no fresh existential dependency is introduced. */
+    static boolean hasOnlyPrimaryWitnesses(Domain domain, Mind mind) throws Exception {
+        if (domain.getRange() == 0) return false;
+        for (IArgument argument : domain.getArguments()) {
+            ITerm value = argument.getValue(mind);
+            if (!(value instanceof Term) || !value.isCVariable() || primaryOrigin((Term) value, mind) == null) return false;
+        }
+        return true;
     }
 
     private static boolean containsCVariable(Domain domain, Mind mind) throws Exception {
@@ -151,6 +198,15 @@ public final class GeneratedCVarMaterializer {
             if (leftCVar) {
                 Term leftTerm = (Term) leftValue;
                 Term rightTerm = (Term) rightValue;
+                if (CanonicalCVarInstance.isCarrier(leftTerm) || CanonicalCVarInstance.isCarrier(rightTerm)) {
+                    if (leftTerm.getId() != rightTerm.getId()) return false;
+                    continue;
+                }
+                Term leftAnchor = primaryOrigin(leftTerm,mind), rightAnchor = primaryOrigin(rightTerm,mind);
+                if (leftAnchor != null || rightAnchor != null) {
+                    if (leftAnchor == null || rightAnchor == null || leftAnchor.getId() != rightAnchor.getId()) return false;
+                    continue;
+                }
                 if (leftTerm.isDomini() != rightTerm.isDomini()) {
                     return false;
                 }

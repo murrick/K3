@@ -586,6 +586,19 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
         return hash;
     }
 
+    private static boolean sameCompiledScope(Term left, Term right, Rule leftOwner,
+            Rule rightOwner) {
+        List<TVariable> a = Term.readCVarScope(left);
+        List<TVariable> b = Term.readCVarScope(right);
+        if (a == null || b == null) return a == b;
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i).getIndex() - leftOwner.getVarIndex()
+                    != b.get(i).getIndex() - rightOwner.getVarIndex()) return false;
+        }
+        return true;
+    }
+
     public boolean equalsToStruct(Domain to) throws Exception {
         if (to.isAntc() == antc
                 && to.getRange() == range
@@ -604,7 +617,9 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
                             ITerm a = arguments.get(i).getValue(mind);
                             ITerm b = to.getArguments().get(i).getValue(mind);
                             if (a.isCVariable() && b.isCVariable()) {
-                                if (getVarOrder(mind, i) != to.getVarOrder(mind, i)) {
+                                if (getVarOrder(mind, i) != to.getVarOrder(mind, i)
+                                        || !sameCompiledScope((Term) a, (Term) b, (Rule) getRule(),
+                                                (Rule) to.getRule())) {
                                     return false;
                                 }
                             } else if (a.getId() != b.getId()) {

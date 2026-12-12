@@ -124,6 +124,21 @@ public class Analyzer {
         mind.getValues().clear();
 
         result = checkDatabase(null, logging);
+        if (mind.getQueryPass() == org.kanger.enums.QueryPass.ACCEPT) {
+            for (java.util.Map.Entry<Rule, java.util.List<Rule>> closure :
+                    mind.partiallyClosedBranches().entrySet()) {
+                java.util.Set<String> origins = new java.util.LinkedHashSet<>();
+                for (Rule donor : closure.getValue()) origins.add(diagnosticRule(donor));
+                ContextQualification.CollisionWitness witness = new ContextQualification.CollisionWitness(
+                        diagnosticRule(closure.getKey()), String.join("\n", origins));
+                if (!collisions.contains(witness)) {
+                    collisions.add(witness);
+                    CollisionProofCapture.recordBranchClosure(witness);
+                }
+                result = true;
+            }
+        }
+
 
         if (!result) {
 

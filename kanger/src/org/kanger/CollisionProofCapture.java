@@ -85,7 +85,20 @@ final class CollisionProofCapture implements AutoCloseable {
                 TerminalSupportCapture.collisionObservations(mind)));
     }
 
+    private final List<ContextQualification.CollisionWitness> branchClosures = new ArrayList<>();
+
+    static void recordBranchClosure(ContextQualification.CollisionWitness witness) {
+        CollisionProofCapture capture = ACTIVE.get();
+        if (capture != null) capture.branchClosures.add(witness);
+    }
+
+    List<ContextQualification.CollisionWitness> branchClosureSnapshot() {
+        return Collections.unmodifiableList(new ArrayList<>(branchClosures));
+    }
+
     List<Conflict> snapshot() {
+        if (!branchClosures.isEmpty())
+            throw new IllegalStateException("Branch closure requires grouped supports; pair capture unsupported");
         return Collections.unmodifiableList(new ArrayList<Conflict>(conflicts));
     }
 

@@ -197,6 +197,12 @@ public class DictionaryFactory implements IFactory<ITerm> {
         }
     }
 
+    private static final class InstanceTermAccess extends Term {
+        static boolean recognizes(Object term) {
+            return term instanceof ITerm && hasInstanceKey((ITerm) term);
+        }
+    }
+
     public synchronized ITerm add(Object o) throws Exception {
         ITerm p = find(o);
         if (p != null) {
@@ -207,13 +213,15 @@ public class DictionaryFactory implements IFactory<ITerm> {
             }
             return p;
         } else {
-            if (p instanceof Term) {
+            if (InstanceTermAccess.recognizes(o)) {
+                if (mind.isStorageUsed()) throw new IllegalStateException("In-memory instance expected");
+                p = (Term) o;
                 ((Term) p).setMind(mind);
             } else {
                 p = new Term(o, mind);
-                ((Term) p).setId(((User) mind.getUser()).nextId(SCHEMA));
-                ((Term) p).setMindId(mind.getId());
             }
+            ((Term) p).setId(((User) mind.getUser()).nextId(SCHEMA));
+            ((Term) p).setMindId(mind.getId());
             cache.add((IUnit) p);
             packCandidates.add(p.getId());
             if (top == null) {
@@ -450,18 +458,24 @@ public class DictionaryFactory implements IFactory<ITerm> {
         return valueTermIds;
     }
 
-    private void retainCVariableNames(Set<Long> referenced) throws Exception {
+    private void retainTermReferences(Set<Long> referenced) throws Exception {
         java.util.ArrayDeque<Long> pending = new java.util.ArrayDeque<>(referenced);
         while (!pending.isEmpty()) {
             Term term = get(pending.removeFirst());
             if (term != null && term.isCVariable() && term.getNameId() >= 0
                     && referenced.add(term.getNameId())) pending.addLast(term.getNameId());
+            if (InstanceTermAccess.recognizes(term)) {
+                for (Object link : (List<?>) term.getValue()) {
+                    long id = (Long) link;
+                    if (referenced.add(id)) pending.addLast(id);
+                }
+            }
         }
     }
 
     public synchronized void pack() throws Exception {
         Set<Long> currentRuleTerms = collectDynamicRuleTerms();
-        retainCVariableNames(currentRuleTerms);
+        retainTermReferences(currentRuleTerms);
 
         if (!fullPackRequired) {
             for (long termId : previousRuleTerms) {
@@ -517,19 +531,20 @@ public class DictionaryFactory implements IFactory<ITerm> {
             boolean found;
             if (solutionTermIds == null) {
                 solutionTermIds = collectSolutionTermIds();
-                retainCVariableNames(solutionTermIds);
+                retainTermReferences(solutionTermIds);
             }
             found = solutionTermIds.contains(termId);
             if (!found) {
                 if (hypothesisTermIds == null) {
                     hypothesisTermIds = collectHypothesisTermIds();
-                    retainCVariableNames(hypothesisTermIds);
+                    retainTermReferences(hypothesisTermIds);
                 }
                 found = hypothesisTermIds.contains(termId);
             }
             if (!found) {
                 if (valueTermIds == null) {
                     valueTermIds = collectValueTermIds();
+                    retainTermReferences(valueTermIds);
                 }
                 found = valueTermIds.contains(termId);
             }

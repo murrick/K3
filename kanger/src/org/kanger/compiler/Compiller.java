@@ -131,7 +131,8 @@ public class Compiller {
         IRule r = new Rule(mind);
         mind.getRules().register(r);
         ((Rule) r).setOrigin(mind.getTerms().add(orig));
-        construct((Rule) r, ((Rule) r).getTree().get(0), root, antc, new HashMap<String, Argument>(), externals);
+        construct((Rule) r, ((Rule) r).getTree().get(0), root, antc, new HashMap<String, Argument>(),
+                new ArrayList<TVariable>(), new java.util.IdentityHashMap<Leaf, Argument>(), externals);
 
         long id = r.getId();
         r = mind.getRules().add(r, !query);
@@ -152,7 +153,8 @@ public class Compiller {
         return r;
     }
 
-    private List<List<Domain>> construct(Rule r, List<Domain> t, Leaf root, boolean antc, Map<String, Argument> replacements, Queue<ITerm> externals) throws Exception {
+    private List<List<Domain>> construct(Rule r, List<Domain> t, Leaf root, boolean antc, Map<String, Argument> replacements, List<TVariable> outerUniversals,
+            Map<Leaf, Argument> binders, Queue<ITerm> externals) throws Exception {
         List<List<Domain>> list = new ArrayList<>();
         Domain d;
         if (root == null) {
@@ -161,13 +163,24 @@ public class Compiller {
         switch (root.getValue()) {
             case "!":
             case "~":
-                list.addAll(construct(r, t, root.getRight(), !antc, replacements, externals));
+                list.addAll(construct(r, t, root.getRight(), !antc, replacements, outerUniversals, binders, externals));
                 break;
 
             case "@":
             case "$": {
-                antc = compileQuainter(r, root, antc, replacements);
-                list.addAll(construct(r, t, root.getRight(), antc, replacements, externals));
+                Argument declaration = mind.isStorageUsed() ? null : binders.get(root);
+                if (declaration == null) {
+                    declaration = compileQuainter(r, root, antc, replacements, outerUniversals);
+                    if (!mind.isStorageUsed()) binders.put(root, declaration);
+                }
+                boolean universal = declaration.getType() == org.kanger.enums.ArgumentType.TVARIABLE;
+                if (universal) outerUniversals.add((TVariable) declaration.getObject(mind));
+                try {
+                    list.addAll(construct(r, t, root.getRight(), antc, replacements, outerUniversals,
+                            binders, externals));
+                } finally {
+                    if (universal) outerUniversals.remove(outerUniversals.size() - 1);
+                }
             }
             break;
             case ",":
@@ -175,49 +188,49 @@ public class Compiller {
                 if (antc) {
                     List<Domain> x = r.cloneTree(t);
                     list.add(x);
-                    list.addAll(construct(r, t, root.getLeft(), antc, replacements, externals));
-                    list.addAll(construct(r, x, root.getRight(), antc, replacements, externals));
+                    list.addAll(construct(r, t, root.getLeft(), antc, replacements, outerUniversals, binders, externals));
+                    list.addAll(construct(r, x, root.getRight(), antc, replacements, outerUniversals, binders, externals));
                 } else {
-                    list.addAll(construct(r, t, root.getLeft(), antc, replacements, externals));
+                    list.addAll(construct(r, t, root.getLeft(), antc, replacements, outerUniversals, binders, externals));
                     int size = list.size();
                     for (int i = 0; i < size; ++i) {
-                        list.addAll(construct(r, list.get(i), root.getRight(), antc, replacements, externals));
+                        list.addAll(construct(r, list.get(i), root.getRight(), antc, replacements, outerUniversals, binders, externals));
                     }
-                    list.addAll(construct(r, t, root.getRight(), antc, replacements, externals));
+                    list.addAll(construct(r, t, root.getRight(), antc, replacements, outerUniversals, binders, externals));
                 }
             }
             break;
 
             case "|": {
                 if (antc) {
-                    list.addAll(construct(r, t, root.getLeft(), antc, replacements, externals));
+                    list.addAll(construct(r, t, root.getLeft(), antc, replacements, outerUniversals, binders, externals));
                     int size = list.size();
                     for (int i = 0; i < size; ++i) {
-                        list.addAll(construct(r, list.get(i), root.getRight(), antc, replacements, externals));
+                        list.addAll(construct(r, list.get(i), root.getRight(), antc, replacements, outerUniversals, binders, externals));
                     }
-                    list.addAll(construct(r, t, root.getRight(), antc, replacements, externals));
+                    list.addAll(construct(r, t, root.getRight(), antc, replacements, outerUniversals, binders, externals));
                 } else {
                     List<Domain> x = r.cloneTree(t);
                     list.add(x);
-                    list.addAll(construct(r, t, root.getLeft(), antc, replacements, externals));
-                    list.addAll(construct(r, x, root.getRight(), antc, replacements, externals));
+                    list.addAll(construct(r, t, root.getLeft(), antc, replacements, outerUniversals, binders, externals));
+                    list.addAll(construct(r, x, root.getRight(), antc, replacements, outerUniversals, binders, externals));
                 }
             }
             break;
 
             case "}": {
                 if (antc) {
-                    list.addAll(construct(r, t, root.getLeft(), !antc, replacements, externals));
+                    list.addAll(construct(r, t, root.getLeft(), !antc, replacements, outerUniversals, binders, externals));
                     int size = list.size();
                     for (int i = 0; i < size; ++i) {
-                        list.addAll(construct(r, list.get(i), root.getRight(), antc, replacements, externals));
+                        list.addAll(construct(r, list.get(i), root.getRight(), antc, replacements, outerUniversals, binders, externals));
                     }
-                    list.addAll(construct(r, t, root.getRight(), antc, replacements, externals));
+                    list.addAll(construct(r, t, root.getRight(), antc, replacements, outerUniversals, binders, externals));
                 } else {
                     List<Domain> x = r.cloneTree(t);
                     list.add(x);
-                    list.addAll(construct(r, t, root.getLeft(), !antc, replacements, externals));
-                    list.addAll(construct(r, x, root.getRight(), antc, replacements, externals));
+                    list.addAll(construct(r, t, root.getLeft(), !antc, replacements, outerUniversals, binders, externals));
+                    list.addAll(construct(r, x, root.getRight(), antc, replacements, outerUniversals, binders, externals));
                 }
             }
             break;
@@ -230,7 +243,8 @@ public class Compiller {
         return list;
     }
 
-    private boolean compileQuainter(Rule r, Leaf root, boolean antc, Map<String, Argument> replacements) throws Exception {
+    private Argument compileQuainter(Rule r, Leaf root, boolean antc,
+            Map<String, Argument> replacements, List<TVariable> outerUniversals) throws Exception {
         String varName = root.getLeft().getValue();
 
         if (replacements.containsKey(varName)) {
@@ -251,11 +265,14 @@ public class Compiller {
                 }
             }
         } else if (("@".equals(root.getValue()) && !antc) || ("$".equals(root.getValue()) && antc)) {
-            p = new Argument(mind.getTerms().createCVar(r, mind.getTerms().add(varName), null));
+            Term declaration = (Term) mind.getTerms().createCVar(r, mind.getTerms().add(varName), null);
+            if (!mind.isStorageUsed())
+                org.kanger.internal.CompiledCVarScope.record(declaration, outerUniversals);
+            p = new Argument((ITerm) declaration);
             r.setAbstractive(true);
         }
         replacements.put(varName, p);
-        return antc;
+        return p;
     }
 
     private Domain compilePredicate(Rule r, Leaf root, boolean antc, Map<String, Argument> replacements, Queue<ITerm> externals) throws Exception {

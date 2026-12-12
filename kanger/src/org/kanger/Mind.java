@@ -1044,6 +1044,10 @@ public class Mind implements IMind {
         linker.link(r, logging);
     }
 
+    Map<Rule, List<Rule>> partiallyClosedBranches() {
+        return linker.partiallyClosedBranches();
+    }
+
     public boolean analyze(Rule rule, boolean logging) throws Exception {
         boolean result = analyzer.analyze(rule, logging);
         if (causalFrontierCapture != null) {
