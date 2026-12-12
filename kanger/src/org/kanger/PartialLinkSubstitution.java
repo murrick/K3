@@ -38,12 +38,10 @@ final class PartialLinkSubstitution {
     static final class Witness {
         final long declaration;
         final List<Object> inputs;
-        final boolean dominates;
 
-        Witness(long declaration, List<Object> inputs, boolean dominates) {
+        Witness(long declaration, List<Object> inputs) {
             this.declaration = declaration;
             this.inputs = inputs;
-            this.dominates = dominates;
         }
 
         @Override public boolean equals(Object other) {
@@ -70,7 +68,7 @@ final class PartialLinkSubstitution {
 
         boolean carriesDependency() {
             for (Object value : donorArguments)
-                if (value instanceof Witness && ((Witness) value).dominates && !((Witness) value).inputs.isEmpty()) return true;
+                if (value instanceof Witness && !((Witness) value).inputs.isEmpty()) return true;
             return false;
         }
 
@@ -182,7 +180,7 @@ final class PartialLinkSubstitution {
         if (preceding == null) return null;
         List<Object> inputs = new ArrayList<>();
         for (TVariable variable : preceding) inputs.add(new Variable(variable, occurrence));
-        return new Witness(declaration.getId(), inputs, declaration.isDomini());
+        return new Witness(declaration.getId(), inputs);
     }
 
     private static boolean isAssertedUnit(Rule source, Domain donor) throws Exception {
