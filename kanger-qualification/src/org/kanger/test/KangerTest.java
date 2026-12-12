@@ -2993,4 +2993,60 @@ public class KangerTest {
         witnessQuery("?joined(1);", true);
     }
 
+    private void witnessRemoveGate(IMind context, String fact) throws Exception {
+        if (!Boolean.TRUE.equals(context.query("-" + fact + ";"))) fail("Retraction rejected: " + fact);
+    }
+
+    public void set_witness_retraction_dependent_production() throws Exception {
+        witnessRetractionCycles("!gate(1); !@a $u @b rel(a,u,b);"
+                + "!@u rel(1,u,1) && gate(1) -> hit(1);");
+    }
+
+    public void set_witness_retraction_concrete_production() throws Exception {
+        witnessRetractionCycles("!gate(1); !rel(1); !@u rel(u) && gate(u) -> hit(u);");
+    }
+
+    private void witnessRetractionCycles(String source) throws Exception {
+        mind = mind.clearWorkspace();
+        witnessAssertion(source, true);
+        for (int cycle = 0; cycle < 3; cycle++) {
+            witnessQuery("?hit(1);", true);
+            witnessRemoveGate(mind, "gate(1)");
+            witnessQuery("?hit(1);", null);
+            witnessAssertion("!gate(2);", true);
+            witnessQuery("?hit(1);", null);
+            witnessAssertion("!gate(1);", true);
+        }
+        witnessQuery("?hit(1);", true);
+    }
+
+    public void set_witness_retraction_alternatives_and_rollback() throws Exception {
+        mind = mind.clearWorkspace();
+        witnessAssertion("!gate(1); !spare(1); !@a $u @b rel(a,u,b);"
+                + "!@u rel(1,u,1) && gate(1) -> hit(1);"
+                + "!@u rel(1,u,2) && spare(1) -> hit(1);", true);
+        witnessQuery("?hit(1);", true);
+        witnessRemoveGate(mind, "gate(1)");
+        witnessQuery("?hit(1);", true);
+        IMind parent = mind;
+        Mind child = new Mind(parent);
+        try {
+            mind = child;
+            witnessRemoveGate(child, "spare(1)");
+            witnessQuery("?hit(1);", null);
+            witnessAssertion("!gate(1);", true);
+            witnessQuery("?hit(1);", true);
+        } finally {
+            mind = parent;
+            parent.release(child);
+        }
+        witnessQuery("?gate(1);", null);
+        witnessQuery("?spare(1);", true);
+        witnessQuery("?hit(1);", true);
+        witnessRemoveGate(mind, "spare(1)");
+        witnessQuery("?hit(1);", null);
+        witnessAssertion("!spare(1);", true);
+        witnessQuery("?hit(1);", true);
+    }
+
 }

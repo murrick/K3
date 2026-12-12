@@ -2357,6 +2357,8 @@ public class Mind implements IMind {
                 }
             }
 
+            // Retraction rebuilds the durable closure of the surviving assertions.
+            m.setQueryPass(QueryPass.ACCEPT);
             m.link(null, logging);
             // Ground provenance in surviving inputs. A cycle of productions
             // cannot keep itself alive after its last external donor is removed.
