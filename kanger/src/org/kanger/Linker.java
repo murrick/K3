@@ -432,6 +432,31 @@ public class Linker {
     }
 
     /**
+     * An assertion can enable a clause whose other donors have never been
+     * used in this invocation. Follow opposite literals through every reached
+     * rule. Positional filtering belongs to matching, after rotation.
+     */
+    private void expandAssertionRules(Set<IRule> rules, Set<IRule> frontier) throws Exception {
+        Set<DomainKey> expanded = new HashSet<>();
+        rules.addAll(frontier);
+        Deque<IRule> pending = new ArrayDeque<>(frontier);
+        frontier.clear();
+        while (!pending.isEmpty()) {
+            IRule source = pending.removeFirst();
+            for (List<Domain> branch : ((Rule) source).getTree()) {
+                for (Domain literal : branch) {
+                    DomainKey opposite = new DomainKey(literal.getPredicateId(), !literal.isAntc());
+                    if (expanded.add(opposite)) {
+                        for (IRule candidate : mind.getRules().findByDomain(opposite.predicateId, opposite.antc)) {
+                            if (rules.add(candidate)) pending.addLast(candidate);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Выполняет насыщение принадлежащего экземпляру Mind до неподвижной точки.
      *
      * <p>Перед первым pass очищаются query-local used/excluded/calculated,
@@ -486,6 +511,10 @@ public class Linker {
 
         Rule top = mind.getRules().getTop();
         long topId = top == null ? -1 : top.getId();
+        boolean seededAssertion = rule != null && mind.getQueryPass() == QueryPass.ACCEPT;
+        Set<IRule> assertionRules = new HashSet<>();
+        Set<IRule> assertionFrontier = seededAssertion ? new LinkedHashSet<>() : null;
+        if (seededAssertion) assertionFrontier.add(rule);
 
         do {
 
@@ -524,7 +553,10 @@ public class Linker {
                 }
             }
 
-            if (rule != null) {
+            if (seededAssertion) {
+                expandAssertionRules(assertionRules, assertionFrontier);
+                ruleSet = assertionRules;
+            } else if (rule != null) {
                 Set<DomainKey> expanded = new HashSet<>();
                 ruleSet.add(rule);
                 addOppositeNatives(ruleSet, rule, expanded, true);
@@ -566,11 +598,12 @@ public class Linker {
             });
 
 
-            rotator(leftList, causes, logging);
-            rotator(ruleList, causes, logging);
+            rotator(leftList, causes, logging, assertionFrontier);
+            rotator(ruleList, causes, logging, assertionFrontier);
+            if (seededAssertion) assertionFrontier.removeAll(assertionRules);
 
-
-        } while (mind.getRules().isAction()
+        } while (seededAssertion && !assertionFrontier.isEmpty()
+                || mind.getRules().isAction()
                 || mind.getTValues().isAction()
                 || mind.getFValues().isAction()
                 || mind.getTempHypothesis().isAction()
@@ -584,7 +617,8 @@ public class Linker {
         }
     }
 
-    private boolean rotator(final Collection<IRule> ruleList, final Map<IRule, Set<Cause>> causes, final boolean logging) throws Exception {
+    private boolean rotator(final Collection<IRule> ruleList, final Map<IRule, Set<Cause>> causes, final boolean logging,
+                            Set<IRule> assertionFrontier) throws Exception {
 
         boolean used = false;
         final Map<DomainKey, List<IRule>> domainIndex = buildDomainIndex(ruleList);
@@ -645,7 +679,7 @@ public class Linker {
                 pendingSetSolves.clear();
             }
 
-            updateDatabase(logging);
+            updateDatabase(logging, assertionFrontier);
             if (!wasUsed && ((Rule) r).isUsed(mind)) {
                 used = true;
             }
@@ -1045,8 +1079,9 @@ public class Linker {
         Set<PartialLinkSubstitution.Match> matches = partialExclusions.get(literal);
         if (matches == null) return null;
         for (PartialLinkSubstitution.Match match : matches) {
-            if (--budget[0] < 0) return null;
             if (match.donor.isDeleted(mind)) continue;
+            if (--budget[0] < 0) throw new RuntimeErrorException(
+                    "Partial substitution limit exceeded before assertion qualification");
             PartialLinkSubstitution candidate = new PartialLinkSubstitution(bindings);
             if (!match.apply(candidate)) continue;
             supports.add(match);
@@ -1431,7 +1466,7 @@ public class Linker {
         }
     }
 
-    private boolean updateDatabase(boolean logging) throws Exception {
+    private boolean updateDatabase(boolean logging, Set<IRule> assertionFrontier) throws Exception {
         boolean result = false;
         for (Map.Entry<Domain, List<List<ITerm>>> e : mind.getProducedDomains().entrySet()) {
             Domain d = e.getKey();
@@ -1449,6 +1484,7 @@ public class Linker {
                 if (d.isComplete()) {
 
                     IRule x = d.createStored(mind);
+                    if (assertionFrontier != null && x.isGenerated()) assertionFrontier.add(x);
                     Map<List<ITerm>, BranchApplication> byStamp = partialProductions.get(d);
                     BranchApplication application = byStamp == null ? null : byStamp.get(args);
                     if (application != null && logging) {

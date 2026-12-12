@@ -3049,4 +3049,62 @@ public class KangerTest {
         witnessQuery("?hit(1);", true);
     }
 
+    private void assertGateByRoute(boolean seeded, String source, boolean accepted) throws Exception {
+        boolean result = seeded ? Boolean.TRUE.equals(mind.query(source)) : mind.compile(source);
+        if (result != accepted) fail("Unexpected assertion result for " + source + ", seeded=" + seeded);
+    }
+
+    public void set_assertion_route_dependent_chain() throws Exception {
+        String source = "!@a $u @b rel(a,u,b);"
+                + "!@u rel(1,u,1) && gate(1) -> hit(1);"
+                + "!@x hit(x) -> tail(x);";
+        for (boolean seeded : new boolean[]{true, false}) {
+            mind = mind.clearWorkspace();
+            witnessAssertion(source, true);
+            assertGateByRoute(seeded, "!gate(2);", true);
+            witnessQuery("?hit(1);", null);
+            witnessQuery("?tail(1);", null);
+
+            assertGateByRoute(seeded, "!gate(1);", true);
+            witnessQuery("?hit(1);", true);
+            witnessQuery("?tail(1);", true);
+            witnessRemoveGate(mind, "gate(1)");
+            witnessQuery("?hit(1);", null);
+            witnessQuery("?tail(1);", null);
+            assertGateByRoute(seeded, "!gate(1);", true);
+            witnessQuery("?tail(1);", true);
+        }
+    }
+
+    public void set_assertion_route_rejected_collisions() throws Exception {
+        for (boolean seeded : new boolean[]{true, false}) {
+            for (String target : Arrays.asList("hit", "tail")) {
+                mind = mind.clearWorkspace();
+                witnessAssertion("!@a $u @b rel(a,u,b);"
+                        + "!@u rel(1,u,1) && gate(1) -> hit(1);"
+                        + "!@x hit(x) -> tail(x); !~" + target + "(1);", true);
+                assertGateByRoute(seeded, "!gate(1);", false);
+                witnessQuery("?gate(1);", null);
+                witnessQuery("?" + target + "(1);", false);
+            }
+        }
+    }
+
+    public void set_assertion_route_alternative_supports() throws Exception {
+        for (boolean seeded : new boolean[]{true, false}) {
+            mind = mind.clearWorkspace();
+            witnessAssertion("!@a $u @b rel(a,u,b);"
+                    + "!@u rel(1,u,1) && gate(1) -> hit(1);"
+                    + "!@u rel(1,u,2) && spare(1) -> hit(1);", true);
+            assertGateByRoute(seeded, "!gate(1);", true);
+            assertGateByRoute(seeded, "!spare(1);", true);
+            witnessRemoveGate(mind, "gate(1)");
+            witnessQuery("?hit(1);", true);
+            witnessRemoveGate(mind, "spare(1)");
+            witnessQuery("?hit(1);", null);
+            assertGateByRoute(seeded, "!gate(1);", true);
+            witnessQuery("?hit(1);", true);
+        }
+    }
+
 }

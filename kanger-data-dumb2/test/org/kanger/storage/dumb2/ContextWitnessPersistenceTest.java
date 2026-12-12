@@ -229,6 +229,36 @@ class ContextWitnessPersistenceTest {
     }
 
     @Test
+    void seededAssertionRestoresProductionAfterReopenAndRejectsCollision() throws Exception {
+        try {
+            Mind mind = open();
+            assertTrue(mind.compile(SOURCE
+                    + "!@u rel(1,u,1) && gate(1) -> hit(u);" + NESTED));
+            assertEquals(Boolean.TRUE, mind.query("!gate(1);"));
+            assertEquals(Boolean.TRUE, mind.query("?$v nested(v);"));
+            assertEquals(Boolean.TRUE, mind.query("-gate(1);"));
+            close();
+
+            mind = open();
+            assertNull(mind.query("?$v nested(v);"));
+            assertEquals(Boolean.TRUE, mind.query("!gate(2);"));
+            assertNull(mind.query("?$v nested(v);"));
+            assertEquals(Boolean.TRUE, mind.query("!gate(1);"));
+            assertEquals(Boolean.TRUE, mind.query("?$v nested(v);"));
+
+            assertTrue(mind.compile("!@u rel(1,u,1) && guard(1) -> forbidden(1); !~forbidden(1);"));
+            long revision = data.getRevision();
+            assertNull(mind.query("!guard(1);"));
+            assertEquals(revision, data.getRevision());
+            assertNull(mind.query("?guard(1);"));
+            assertEquals(Boolean.FALSE, mind.query("?forbidden(1);"));
+            assertEquals(Boolean.TRUE, mind.query("?$v nested(v);"));
+        } finally {
+            close();
+        }
+    }
+
+    @Test
     void unknownContextFormatIsRejectedWithoutReplacingThePublishedRevision() throws Exception {
         try {
             Mind mind = open();
