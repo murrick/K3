@@ -2914,4 +2914,83 @@ public class KangerTest {
         System.out.println("====================================================");
     }
 
+    private void witnessAssertion(String source, boolean expected) throws Exception {
+        if (mind.compile(source) != expected) fail("Unexpected assertion result: " + source);
+    }
+
+    private void witnessQuery(String source, Boolean expected) throws Exception {
+        Boolean actual = mind.query(source);
+        if (!Objects.equals(actual, expected)) fail("Expected " + expected + ", got " + actual + ": " + source);
+    }
+
+    private void witnessCollision(String constraint, boolean compatible) throws Exception {
+        String source = "!@a $u @b rel(a,u,b);";
+        mind = mind.clearWorkspace();
+        witnessAssertion(source, true);
+        witnessAssertion(constraint, compatible);
+        mind = mind.clearWorkspace();
+        witnessAssertion(constraint, true);
+        witnessAssertion(source, compatible);
+    }
+
+    public void set_quantified_witness_missed_collision() throws Exception {
+        witnessCollision("!@a @u ~(rel(a,u,1) && rel(a,u,2));", false);
+    }
+
+    public void set_quantified_witness_false_collision() throws Exception {
+        String constraint = "!@u ~(rel(1,u,1) && rel(2,u,1));";
+        witnessCollision(constraint, true);
+        mind = mind.clearWorkspace();
+        witnessAssertion("!rel(1,7,1); !rel(2,7,1);", true);
+        witnessAssertion(constraint, false);
+    }
+
+    private void witnessJoin(String source, String left, String right, Boolean expected) throws Exception {
+        mind = mind.clearWorkspace();
+        witnessAssertion(source, true);
+        witnessAssertion(left + right + "!@u left(u) && right(u) -> joined(1);"
+                + "!@u @v left(u) && right(v) && u != v -> different(1);", true);
+        witnessQuery("?joined(1);", expected);
+        witnessQuery("?different(1);", null);
+    }
+
+    public void set_quantified_witness_scope() throws Exception {
+        String left = "!@u rel(1,u,1) -> left(u);";
+        String right = "!@u rel(2,u,2) -> right(u);";
+        witnessJoin("!@a (anchor(a) && ($u @b rel(a,u,b)));", left, right, null);
+        witnessJoin("!$u @a @b rel(a,u,b);", left, right, true);
+        witnessJoin("!@first (anchor(first) && ($w @last rel(first,w,last)));",
+                left, "!@u rel(1,u,2) -> right(u);", true);
+        witnessJoin("!((@z anchor(z)) && ($u @a @b rel(a,u,b)));", left, right, true);
+    }
+
+    public void set_quantified_witness_trailing_existential() throws Exception {
+        String left = "!@v rel(1,v) -> left(v);";
+        witnessJoin("!@a $u rel(a,u);", left, "!@v rel(1,v) -> right(v);", true);
+        witnessJoin("!@a $u rel(a,u);", left, "!@v rel(2,v) -> right(v);", null);
+    }
+
+    public void set_quantified_witness_polarity() throws Exception {
+        String left = "!@v ~rel(1,v) -> left(v);";
+        witnessJoin("!~($a @u rel(a,u));", left, "!@v ~rel(1,v) -> right(v);", true);
+        witnessJoin("!~($a @u rel(a,u));", left, "!@v ~rel(2,v) -> right(v);", null);
+    }
+
+    public void set_quantified_witness_independent_sources() throws Exception {
+        witnessJoin("!$u seed(u);", "!@v seed(v) -> left(v);", "!@v seed(v) -> right(v);", true);
+        witnessJoin("!$u seed(u); !$u other(u);",
+                "!@v seed(v) -> left(v);", "!@v other(v) -> right(v);", null);
+    }
+
+    public void set_quantified_witness_composition() throws Exception {
+        mind = mind.clearWorkspace();
+        witnessAssertion("!@a $u @b rel(a,u,b); !@a $v @b outer(a,v,b);", true);
+        witnessAssertion("!@u rel(1,u,1) -> hit(u); !@u rel(1,u,2) -> hit(u);"
+                + "!@u @v hit(u) && outer(u,v,1) -> nested(v); !@v nested(v) -> after(v);", true);
+        witnessQuery("?$v after(v);", true);
+        witnessAssertion("!@u @v hit(u) && outer(u,v,2) -> other(v);"
+                + "!@v other(v) && after(v) -> joined(1);", true);
+        witnessQuery("?joined(1);", true);
+    }
+
 }
