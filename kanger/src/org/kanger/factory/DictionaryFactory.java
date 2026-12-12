@@ -41,6 +41,7 @@ import org.kanger.primitives.Hypothesis;
 import org.kanger.storage.Escalera;
 import org.kanger.units.Rule;
 import org.kanger.units.Term;
+import org.kanger.units.TVariable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -214,7 +215,8 @@ public class DictionaryFactory implements IFactory<ITerm> {
             return p;
         } else {
             if (InstanceTermAccess.recognizes(o)) {
-                if (mind.isStorageUsed()) throw new IllegalStateException("In-memory instance expected");
+                if (!org.kanger.internal.CompiledCVarScope.supported(mind))
+                    throw new IllegalStateException("Storage does not support witness references");
                 p = (Term) o;
                 ((Term) p).setMind(mind);
             } else {
@@ -464,6 +466,15 @@ public class DictionaryFactory implements IFactory<ITerm> {
             Term term = get(pending.removeFirst());
             if (term != null && term.isCVariable() && term.getNameId() >= 0
                     && referenced.add(term.getNameId())) pending.addLast(term.getNameId());
+            if (term != null && term.isCVariable()) {
+                List<TVariable> scope = org.kanger.internal.CompiledCVarScope.read(term, mind);
+                if (scope != null) {
+                    for (TVariable variable : scope) {
+                        long name = variable.getNameId();
+                        if (name >= 0 && referenced.add(name)) pending.addLast(name);
+                    }
+                }
+            }
             if (InstanceTermAccess.recognizes(term)) {
                 for (Object link : (List<?>) term.getValue()) {
                     long id = (Long) link;

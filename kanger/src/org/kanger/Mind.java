@@ -1717,14 +1717,31 @@ public class Mind implements IMind {
     }
 
     ContextQualification qualifyCurrentContext(boolean logging) throws Exception {
+        // CHECK drops derived rules in its working view. Scoped productions are
+        // part of the durable graph and may only be removed by ordinary edits.
+        boolean publish = !isStorageUsed() || !CanonicalCVarInstance.hasPersistentScope(this);
+        return qualifyCurrentContext(logging, QueryPass.CHECK, publish);
+    }
+
+    boolean qualifyReplayedAssertions() throws Exception {
+        if (isStorageUsed() && CanonicalCVarInstance.hasPersistentScope(this)) {
+            // A portable layer contains original assertions. Rebuild derived
+            // witness references through the same pass used by compile().
+            return qualifyCurrentContext(false, QueryPass.ACCEPT, true).isValid();
+        }
+        return queryCheck(false);
+    }
+
+    private ContextQualification qualifyCurrentContext(boolean logging, QueryPass pass, boolean publish)
+            throws Exception {
         ContextQualification result;
 
         try (TechnicalMindTransaction tx = TechnicalMindTransaction.begin(this)) {
             Mind m = tx.mind();
-            m.setQueryPass(QueryPass.CHECK);
+            m.setQueryPass(pass);
             boolean found = false;
             for (IRule rx : m.getRules()) {
-                if (rx.isGenerated()) {
+                if (pass == QueryPass.CHECK && rx.isGenerated()) {
                     if (logging) {
                         m.getLog().add(LogMode.STORAGE,
                                 "Delete produced rule: " + String.format("%03d: %s", rx.getId(), rx));
@@ -1752,7 +1769,8 @@ public class Mind implements IMind {
                 if (logging) {
                     m.getLog().add(LogMode.ANALYZER, "SUCCESS: No Collisions in Program");
                 }
-                tx.commit();
+                if (publish) tx.commit();
+                else tx.rollback();
                 result = new ContextQualification(true, witnesses);
             }
             hypothesis.clear();

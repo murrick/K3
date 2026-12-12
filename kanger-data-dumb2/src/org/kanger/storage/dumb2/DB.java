@@ -50,7 +50,7 @@ import java.util.Queue;
  * Root settlement eventually reaches {@link #flush()}, where
  * {@link ContextStore} publishes one storage-wide revision.</p>
  */
-public final class DB implements IData, IContextFederation, org.kanger.interfaces.internal.IRevisionPublication {
+public final class DB implements IData, IContextFederation, org.kanger.interfaces.internal.ICVarInstanceStorage, org.kanger.interfaces.internal.IRevisionPublication {
 
     private IUser user;
     private ContextStore context;

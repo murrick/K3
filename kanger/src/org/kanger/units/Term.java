@@ -67,6 +67,7 @@ public class Term implements IUnit<Term>, ITerm {
     private long nameId = -1;
     private long ruleId = -1;
     private transient List<TVariable> cvarScope;
+    private List<Long> storedCVarScope;
 
     protected static void rememberCVarScope(Term declaration, List<TVariable> variables) {
         declaration.cvarScope = java.util.Collections.unmodifiableList(new ArrayList<>(variables));
@@ -76,6 +77,20 @@ public class Term implements IUnit<Term>, ITerm {
         return declaration.cvarScope;
     }
 
+    protected static List<Long> scopeReferences(Term declaration) {
+        if (declaration.cvarScope == null) return declaration.storedCVarScope;
+        List<Long> ids = new ArrayList<>();
+        for (TVariable variable : declaration.cvarScope) ids.add(variable.getId());
+        return ids;
+    }
+
+    protected static void restoreScopeReferences(Term declaration, List<Long> ids) {
+        declaration.storedCVarScope = java.util.Collections.unmodifiableList(new ArrayList<>(ids));
+    }
+
+    protected static void restoreInstanceReferences(Term instance, long declaration, List<Long> inputs) {
+        instance.value = new InstanceReferences(declaration, inputs);
+    }
 
     public Term() {
     }

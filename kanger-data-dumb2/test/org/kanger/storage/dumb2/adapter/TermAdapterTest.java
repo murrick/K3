@@ -102,7 +102,8 @@ public class TermAdapterTest {
     @Test
     void descriptorUsesSelfRecursionAndConditionalCVariableMetadata() {
         Descriptor descriptor = TermAdapter.INSTANCE.getDescriptor();
-        assertEquals("Term-v1", descriptor.getName());
+        assertEquals("Term-v2", descriptor.getName());
+        assertEquals("Term-v1", TermAdapter.HISTORICAL.getDescriptor().getName());
 
         Descriptor value = descriptor.getFields().get(5).getDescriptor();
         assertEquals(Descriptor.Kind.VARIANT, value.getKind());

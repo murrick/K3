@@ -21,57 +21,90 @@ import java.util.Map;
 public final class TermAdapter implements KangerUnitAdapter<Term> {
 
     public static final String TYPE_NAME = "TERM";
-    public static final String LAYOUT_NAME = "Term-v1";
+    public static final String LAYOUT_NAME = "Term-v2";
     public static final String KIND_NAME = "TermKind";
-    public static final TermAdapter INSTANCE = new TermAdapter();
+    private static final String INSTANCE_KIND = "CVAR_INSTANCE_V1";
+    public static final TermAdapter INSTANCE = new TermAdapter(true);
+    static final TermAdapter HISTORICAL = new TermAdapter(false);
 
-    private static final Descriptor KIND = Descriptor.enumeration(KIND_NAME, Arrays.asList(
-            "VOID",
-            "PERIOD",
-            "TERM",
-            "STRING",
-            "NUMERIC",
-            "DATE",
-            "INTERVAL_TEXT",
-            "INTERVAL_ITEMS",
-            "SET_TEXT",
-            "SET_ITEMS",
-            "BLOB"));
+    private final Descriptor descriptor;
+    private final boolean scoped;
 
-    private static final Descriptor DESCRIPTOR = Descriptor.struct(LAYOUT_NAME, Arrays.asList(
-            Descriptor.field("id", Descriptor.INT64),
-            Descriptor.field("mindId", Descriptor.INT64),
-            Descriptor.field("deleted", Descriptor.BOOL),
-            Descriptor.field("kind", KIND),
-            Descriptor.field("hash", Descriptor.INT32),
-            Descriptor.field("value", Descriptor.variant("kind", Arrays.asList(
-                    Descriptor.variantCase("VOID", Descriptor.NULL),
-                    Descriptor.variantCase("PERIOD", Descriptor.UTF8),
-                    Descriptor.variantCase("TERM", Descriptor.SELF),
-                    Descriptor.variantCase("STRING", Descriptor.UTF8),
-                    Descriptor.variantCase("NUMERIC", Descriptor.FLOAT64),
-                    Descriptor.variantCase("DATE", Descriptor.INT64),
-                    Descriptor.variantCase("INTERVAL_TEXT", Descriptor.UTF8),
-                    Descriptor.variantCase("INTERVAL_ITEMS", Descriptor.list(Descriptor.SELF)),
-                    Descriptor.variantCase("SET_TEXT", Descriptor.UTF8),
-                    Descriptor.variantCase("SET_ITEMS", Descriptor.list(Descriptor.SELF)),
-                    Descriptor.variantCase("BLOB", Descriptor.BYTES)))),
-            Descriptor.field("index", Descriptor.INT32),
-            Descriptor.field("name", Descriptor.conditional(
-                    Descriptor.greaterThanInt64("index", 0),
-                    Descriptor.ref("dictionary"))),
-            Descriptor.field("rule", Descriptor.conditional(
-                    Descriptor.greaterThanInt64("index", 0),
-                    Descriptor.ref("rules"))),
-            Descriptor.field("domini", Descriptor.conditional(
-                    Descriptor.greaterThanInt64("index", 0),
-                    Descriptor.BOOL))));
+    private TermAdapter(boolean scoped) {
+        this.scoped = scoped;
+        List<String> kinds = new ArrayList<>(Arrays.asList("VOID", "PERIOD", "TERM", "STRING",
+                "NUMERIC", "DATE", "INTERVAL_TEXT", "INTERVAL_ITEMS", "SET_TEXT", "SET_ITEMS", "BLOB"));
+        List<Descriptor.VariantCase> variants = new ArrayList<>(Arrays.asList(
+                Descriptor.variantCase("VOID", Descriptor.NULL),
+                Descriptor.variantCase("PERIOD", Descriptor.UTF8),
+                Descriptor.variantCase("TERM", Descriptor.SELF),
+                Descriptor.variantCase("STRING", Descriptor.UTF8),
+                Descriptor.variantCase("NUMERIC", Descriptor.FLOAT64),
+                Descriptor.variantCase("DATE", Descriptor.INT64),
+                Descriptor.variantCase("INTERVAL_TEXT", Descriptor.UTF8),
+                Descriptor.variantCase("INTERVAL_ITEMS", Descriptor.list(Descriptor.SELF)),
+                Descriptor.variantCase("SET_TEXT", Descriptor.UTF8),
+                Descriptor.variantCase("SET_ITEMS", Descriptor.list(Descriptor.SELF)),
+                Descriptor.variantCase("BLOB", Descriptor.BYTES)));
+        if (scoped) {
+            kinds.add(INSTANCE_KIND);
+            variants.add(Descriptor.variantCase(INSTANCE_KIND, Descriptor.struct("CVarInstance-v1",
+                    Arrays.asList(Descriptor.field("declaration", Descriptor.ref("dictionary")),
+                            Descriptor.field("environment", Descriptor.list(Descriptor.ref("dictionary")))))));
+        }
+        List<Descriptor.Field> fields = new ArrayList<>(Arrays.asList(
+                Descriptor.field("id", Descriptor.INT64),
+                Descriptor.field("mindId", Descriptor.INT64),
+                Descriptor.field("deleted", Descriptor.BOOL),
+                Descriptor.field("kind", Descriptor.enumeration(KIND_NAME, kinds)),
+                Descriptor.field("hash", Descriptor.INT32),
+                Descriptor.field("value", Descriptor.variant("kind", variants)),
+                Descriptor.field("index", Descriptor.INT32),
+                Descriptor.field("name", Descriptor.conditional(
+                        Descriptor.greaterThanInt64("index", 0), Descriptor.ref("dictionary"))),
+                Descriptor.field("rule", Descriptor.conditional(
+                        Descriptor.greaterThanInt64("index", 0), Descriptor.ref("rules"))),
+                Descriptor.field("domini", Descriptor.conditional(
+                        Descriptor.greaterThanInt64("index", 0), Descriptor.BOOL))));
+        if (scoped) {
+            fields.add(Descriptor.field("scopePresent", Descriptor.INT64));
+            fields.add(Descriptor.field("scope", Descriptor.conditional(
+                    Descriptor.equalsInt64("scopePresent", 1), Descriptor.list(Descriptor.ref("tvariables")))));
+        }
+        descriptor = Descriptor.struct(scoped ? LAYOUT_NAME : "Term-v1", fields);
+    }
 
-    private TermAdapter() {}
+    private static final class References extends Term {
+        static boolean instance(Term term) { return hasInstanceKey(term); }
+        static List<Long> scope(Term term) { return scopeReferences(term); }
+        static void restoreScope(Term term, List<Long> scope) { restoreScopeReferences(term, scope); }
+        static void restoreInstance(Term term, long declaration, List<Long> environment) {
+            restoreInstanceReferences(term, declaration, environment);
+        }
+    }
+
+    private static StructuralValue references(String schema, List<?> values) {
+        List<StructuralValue> refs = new ArrayList<>();
+        for (Object value : values) refs.add(StructuralValue.ref(schema, (Long) value));
+        return StructuralValue.list(refs);
+    }
+
+    private static long reference(String schema, StructuralValue value) throws IOException {
+        if (value.getKind() != StructuralValue.Kind.REF || !schema.equals(value.getReferenceSchema())
+                || value.getReferenceId() < 0) throw new IOException("Invalid " + schema + " reference in TERM");
+        return value.getReferenceId();
+    }
+
+    private static List<Long> readReferences(String schema, StructuralValue values) throws IOException {
+        requireKind(values, StructuralValue.Kind.LIST, schema);
+        List<Long> ids = new ArrayList<>();
+        for (StructuralValue value : values.asList()) ids.add(reference(schema, value));
+        return ids;
+    }
 
     @Override public UnitType getRuntimeType() { return UnitType.TERM; }
     @Override public String getTypeName() { return TYPE_NAME; }
-    @Override public Descriptor getDescriptor() { return DESCRIPTOR; }
+    @Override public Descriptor getDescriptor() { return descriptor; }
 
     @Override
     public StructuralValue project(Term value, Mind mind) throws Exception {
@@ -83,9 +116,10 @@ public final class TermAdapter implements KangerUnitAdapter<Term> {
         return materializeTerm(value, mind);
     }
 
-    private static StructuralValue projectTerm(Term term, Mind mind) throws IOException {
+    private StructuralValue projectTerm(Term term, Mind mind) throws IOException {
         if (term == null || mind == null) throw new NullPointerException();
-        String kind = kind(term);
+        String kind = References.instance(term) ? INSTANCE_KIND : kind(term);
+        if (!scoped && INSTANCE_KIND.equals(kind)) throw new IOException("Unsupported legacy witness format");
 
         Map<String, StructuralValue> fields =
                 new LinkedHashMap<String, StructuralValue>();
@@ -100,6 +134,11 @@ public final class TermAdapter implements KangerUnitAdapter<Term> {
             fields.put("name", StructuralValue.ref("dictionary", term.getNameId()));
             fields.put("rule", StructuralValue.ref("rules", term.getRuleId()));
             fields.put("domini", StructuralValue.bool(term.isDomini()));
+        }
+        if (scoped) {
+            List<Long> scope = References.scope(term);
+            fields.put("scopePresent", StructuralValue.int64(scope == null ? 0 : 1));
+            if (scope != null) fields.put("scope", references("tvariables", scope));
         }
         return StructuralValue.struct(fields);
     }
@@ -123,8 +162,15 @@ public final class TermAdapter implements KangerUnitAdapter<Term> {
         }
     }
 
-    private static StructuralValue projectValue(String kind, Object value, Mind mind)
+    private StructuralValue projectValue(String kind, Object value, Mind mind)
             throws IOException {
+        if (INSTANCE_KIND.equals(kind)) {
+            List<?> links = (List<?>) value;
+            Map<String, StructuralValue> instance = new LinkedHashMap<>();
+            instance.put("declaration", StructuralValue.ref("dictionary", (Long) links.get(0)));
+            instance.put("environment", references("dictionary", links.subList(1, links.size())));
+            return StructuralValue.struct(instance);
+        }
         if ("VOID".equals(kind)) {
             if (value != null) throw new IOException("VOID Term must not carry a value");
             return StructuralValue.nullValue();
@@ -160,7 +206,7 @@ public final class TermAdapter implements KangerUnitAdapter<Term> {
         throw new IOException("Unsupported Term kind " + kind);
     }
 
-    private static Term materializeTerm(StructuralValue value, Mind mind)
+    private Term materializeTerm(StructuralValue value, Mind mind)
             throws IOException {
         if (value == null || mind == null) throw new NullPointerException();
         if (value.getKind() != StructuralValue.Kind.STRUCT)
@@ -179,8 +225,10 @@ public final class TermAdapter implements KangerUnitAdapter<Term> {
         int hash = require(fields, "hash", StructuralValue.Kind.INT32).asInt32();
         StructuralValue payload = fields.get("value");
         if (payload == null) throw new IOException("Missing TERM field value");
-        Object materializedValue = materializeValue(kind, payload, mind);
-        DataType type = dataType(kind);
+        boolean instance = INSTANCE_KIND.equals(kind);
+        if (instance && !scoped) throw new IOException("Unsupported legacy witness format");
+        Object materializedValue = instance ? null : materializeValue(kind, payload, mind);
+        DataType type = instance ? DataType.VOID : dataType(kind);
 
         int index = require(fields, "index", StructuralValue.Kind.INT32).asInt32();
         long nameId = -1L;
@@ -209,11 +257,29 @@ public final class TermAdapter implements KangerUnitAdapter<Term> {
         result.setMindId(mindId);
         result.setPersistentState(
                 type, materializedValue, hash, index, nameId, ruleId, domini);
+        if (instance) {
+            if (index <= 0) throw new IOException("Witness instance has no CVar metadata");
+            requireKind(payload, StructuralValue.Kind.STRUCT, kind);
+            Map<String, StructuralValue> links = payload.asStruct();
+            long declaration = reference("dictionary", require(links, "declaration", StructuralValue.Kind.REF));
+            List<Long> environment = readReferences("dictionary", require(links, "environment", StructuralValue.Kind.LIST));
+            if (environment.isEmpty()) throw new IOException("Witness instance has an empty environment");
+            References.restoreInstance(result, declaration, environment);
+        }
+        if (scoped) {
+            long mode = require(fields, "scopePresent", StructuralValue.Kind.INT64).asInt64();
+            if (mode == 1 && !instance && index > 0) {
+                References.restoreScope(result, readReferences("tvariables",
+                        require(fields, "scope", StructuralValue.Kind.LIST)));
+            } else if (mode != 0 || fields.containsKey("scope")) {
+                throw new IOException("Invalid witness scope marker " + mode);
+            }
+        }
         if (deleted) mind.setUnitDeleted(result, true);
         return result;
     }
 
-    private static Object materializeValue(String kind,
+    private Object materializeValue(String kind,
                                            StructuralValue value,
                                            Mind mind) throws IOException {
         if ("VOID".equals(kind)) {

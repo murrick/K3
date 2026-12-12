@@ -266,7 +266,7 @@ public class Compiller {
             }
         } else if (("@".equals(root.getValue()) && !antc) || ("$".equals(root.getValue()) && antc)) {
             Term declaration = (Term) mind.getTerms().createCVar(r, mind.getTerms().add(varName), null);
-            if (!mind.isStorageUsed())
+            if (org.kanger.internal.CompiledCVarScope.supported(mind))
                 org.kanger.internal.CompiledCVarScope.record(declaration, outerUniversals);
             p = new Argument((ITerm) declaration);
             r.setAbstractive(true);

@@ -42,6 +42,7 @@ public final class KangerAdapterRegistry {
         // Persistent read compatibility. These layouts are never selected for
         // current runtime writes, but remain materializable by exact descriptor.
         registerHistorical(RuleV1Adapter.INSTANCE);
+        registerHistorical(TermAdapter.HISTORICAL);
     }
 
     public synchronized void register(KangerUnitAdapter<?> adapter) {

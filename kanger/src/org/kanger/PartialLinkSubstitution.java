@@ -176,7 +176,7 @@ final class PartialLinkSubstitution {
         if (!(term instanceof Term) || !term.isCVariable()) return null;
         Term declaration = (Term) term;
         if (declaration.getRuleId() != donor.getRuleId() || declaration.getParent(mind) != null) return null;
-        List<TVariable> preceding = org.kanger.internal.CompiledCVarScope.read(declaration);
+        List<TVariable> preceding = org.kanger.internal.CompiledCVarScope.read(declaration, mind);
         if (preceding == null) return null;
         List<Object> inputs = new ArrayList<>();
         for (TVariable variable : preceding) inputs.add(new Variable(variable, occurrence));
@@ -192,7 +192,7 @@ final class PartialLinkSubstitution {
 
     static Match match(Mind mind, Domain receiver, Domain donor) throws Exception {
         Rule source = (Rule) donor.getRule();
-        if (mind.isStorageUsed() || source.isQuery() || source.isDeleted(mind)
+        if (!org.kanger.internal.CompiledCVarScope.supported(mind) || source.isQuery() || source.isDeleted(mind)
                 || !isAssertedUnit(source, donor)
                 || receiver.isQuery(mind) || receiver.isSystem(mind) || donor.isSystem(mind)
                 || receiver.isCalculated(mind) || donor.isCalculated(mind)) return null;
@@ -228,7 +228,7 @@ final class PartialLinkSubstitution {
         if (value instanceof Long) return mind.getTerms().get((Long) value);
         if (!(value instanceof Witness)) return null;
         Witness witness = (Witness) value;
-        if (witness.inputs.isEmpty() || mind.isStorageUsed()) return null;
+        if (witness.inputs.isEmpty() || !org.kanger.internal.CompiledCVarScope.supported(mind)) return null;
         List<Long> inputs = new ArrayList<>();
         for (Object input : witness.inputs) {
             Object bound = resolve(input);

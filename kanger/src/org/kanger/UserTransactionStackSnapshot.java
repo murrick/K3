@@ -97,7 +97,7 @@ final class UserTransactionStackSnapshot {
             try (TechnicalMindTransaction tx = TechnicalMindTransaction.begin(root)) {
                 Mind work = tx.mind();
                 rootLevel.apply(root, work);
-                if (!Boolean.TRUE.equals(work.queryCheck(false))) {
+                if (!work.qualifyReplayedAssertions()) {
                     throw new StorageLifecycleException(
                             StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT,
                             "Storage opening rejected: knowledge at U0 conflicts with the selected database. "
@@ -142,7 +142,7 @@ final class UserTransactionStackSnapshot {
                 }
                 current = child;
             }
-            if (!Boolean.TRUE.equals(current.queryCheck(false))) {
+            if (!(levels.isEmpty() ? current.queryCheck(false) : current.qualifyReplayedAssertions())) {
                 throw new StorageLifecycleException(
                         StorageLifecycleErrorCode.STORAGE_CONTEXT_CONFLICT,
                         "Storage opening rejected: the current transaction context conflicts with the selected database. "
