@@ -801,7 +801,7 @@ public class Linker {
                             statistics.incrementDomainPairs();
                             if (master.getPredicateId() == slave.getPredicateId() && master.isAntc() != slave.isAntc()) {
                                 if (DmzTerminalRestriction.deniesQueryPair(mind, master, slave)) continue;
-                                if (mind.getQueryPass() == QueryPass.ACCEPT) {
+                                if (mind.qualifiesAssertions()) {
                                     PartialLinkSubstitution.Match forward = PartialLinkSubstitution.match(mind, master, slave);
                                     PartialLinkSubstitution.Match backward = PartialLinkSubstitution.match(mind, slave, master);
                                     markExcluded(master, forward);
@@ -1071,6 +1071,9 @@ public class Linker {
             PartialLinkSubstitution bindings, List<PartialLinkSubstitution.Match> supports,
             int[] budget) throws Exception {
         if (next == tree.size()) {
+            // CHECK keeps the historical closure route for ordinary matches.
+            if (residual == null && mind.getQueryPass() == QueryPass.CHECK
+                    && supports.stream().noneMatch(PartialLinkSubstitution.Match::usesScopedWitness)) return null;
             return bindings.confirmsWitnesses() ? new BranchApplication(bindings, supports) : null;
         }
         Domain literal = tree.get(next);
@@ -1094,8 +1097,11 @@ public class Linker {
     }
 
     private boolean classifyPartialBranch(List<Domain> tree, Set<TVariable> variables) throws Exception {
-        if (tree.isEmpty() || mind.getQueryPass() != QueryPass.ACCEPT) return false;
-        PartialLinkSubstitution bindings = new PartialLinkSubstitution();
+        if (tree.isEmpty() || !mind.qualifiesAssertions()) return false;
+        if (mind.getQueryPass() == QueryPass.CHECK && tree.stream()
+                .flatMap(literal -> partialExclusions.getOrDefault(literal, java.util.Collections.emptySet()).stream())
+                .noneMatch(PartialLinkSubstitution.Match::usesScopedWitness)) return false;
+        PartialLinkSubstitution bindings = new PartialLinkSubstitution(mind);
         for (Domain literal : tree) if (!bindings.useRotation(mind, literal)) return false;
         int[] budget = {4096};
         List<PartialLinkSubstitution.Match> supports = new ArrayList<>();
@@ -1340,7 +1346,7 @@ public class Linker {
                                 term = true;
                             }
                         }
-                        boolean skip = !term && abst && !(mind.getQueryPass() == QueryPass.ACCEPT
+                        boolean skip = !term && abst && !(mind.qualifiesAssertions()
                                 && GeneratedCVarMaterializer.hasOnlyPrimaryWitnesses(d, mind));
                         if (!skip) {
                             result = true;

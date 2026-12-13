@@ -59,11 +59,17 @@ final class PartialLinkSubstitution {
         final Rule donor;
         final List<Object> receiverArguments;
         final List<Object> donorArguments;
+        final boolean typedDonor;
 
-        Match(Rule donor, List<Object> receiverArguments, List<Object> donorArguments) {
+        Match(Rule donor, List<Object> receiverArguments, List<Object> donorArguments, boolean typedDonor) {
             this.donor = donor;
             this.receiverArguments = receiverArguments;
             this.donorArguments = donorArguments;
+            this.typedDonor = typedDonor;
+        }
+
+        boolean usesScopedWitness() {
+            return typedDonor || carriesDependency();
         }
 
         boolean carriesDependency() {
@@ -72,14 +78,14 @@ final class PartialLinkSubstitution {
             return false;
         }
 
-        boolean apply(PartialLinkSubstitution substitution) {
+        boolean apply(PartialLinkSubstitution substitution) throws Exception {
             for (int i = 0; i < receiverArguments.size(); i++) {
                 if (!(donorArguments.get(i) instanceof Witness)
                         && !substitution.bind(receiverArguments.get(i), donorArguments.get(i))) return false;
             }
             for (int i = 0; i < receiverArguments.size(); i++) {
                 if (donorArguments.get(i) instanceof Witness
-                        && !substitution.bindWitness(receiverArguments.get(i), (Witness) donorArguments.get(i))) return false;
+                        && !substitution.bind(receiverArguments.get(i), donorArguments.get(i))) return false;
             }
             return true;
         }
@@ -97,15 +103,18 @@ final class PartialLinkSubstitution {
         }
     }
 
+    private final Mind mind;
     private final Map<Variable, Object> bindings;
     private final List<Witness[]> witnessEquations = new ArrayList<>();
 
 
-    PartialLinkSubstitution() {
+    PartialLinkSubstitution(Mind mind) {
+        this.mind = mind;
         bindings = new HashMap<>();
     }
 
     PartialLinkSubstitution(PartialLinkSubstitution source) {
+        this.mind = source.mind;
         bindings = new HashMap<>(source.bindings);
         witnessEquations.addAll(source.witnessEquations);
     }
@@ -117,7 +126,7 @@ final class PartialLinkSubstitution {
         return operand;
     }
 
-    private boolean bind(Object left, Object right) {
+    private boolean bind(Object left, Object right) throws Exception {
         Object a = resolve(left);
         Object b = resolve(right);
         if (a.equals(b)) return true;
@@ -131,7 +140,12 @@ final class PartialLinkSubstitution {
             bindings.put((Variable) b, a);
             return true;
         }
-        return false;
+        if (!(a instanceof Witness) && !(b instanceof Witness)) return false;
+        Witness first = witnessKey(a);
+        Witness second = witnessKey(b);
+        if (first == null || second == null || first.declaration != second.declaration) return false;
+        witnessEquations.add(new Witness[]{first, second});
+        return true;
     }
 
     private boolean occurs(Variable variable, Object value) {
@@ -147,24 +161,34 @@ final class PartialLinkSubstitution {
         return false;
     }
 
-    private boolean bindWitness(Object left, Witness witness) {
-        Object resolved = resolve(left);
-        if (resolved instanceof Witness) {
-            Witness previous = (Witness) resolved;
-            if (previous.declaration != witness.declaration) return false;
-            witnessEquations.add(new Witness[]{previous, witness});
-            return true;
-        }
-        return bind(resolved, witness);
+    private Witness witnessKey(Object value) throws Exception {
+        if (value instanceof Witness) return (Witness) value;
+        if (!(value instanceof Long)) return null;
+        ITerm term = mind.getTerms().get((Long) value);
+        if (!CanonicalCVarInstance.isCarrier(term)) return null;
+        List<?> key = (List<?>) term.getValue();
+        return new Witness((Long) key.get(0), new ArrayList<>(key.subList(1, key.size())));
     }
 
-    boolean confirmsWitnesses() {
-        for (Witness[] equality : witnessEquations) {
-            Witness a = equality[0], b = equality[1];
-            if (a.inputs.size() != b.inputs.size()) return false;
-            for (int i = 0; i < a.inputs.size(); ++i) {
-                if (!resolve(a.inputs.get(i)).equals(resolve(b.inputs.get(i)))) return false;
+    private boolean sameBinding(Object left, Object right) throws Exception {
+        Object a = resolve(left);
+        Object b = resolve(right);
+        if (a instanceof Witness || b instanceof Witness) {
+            Witness first = witnessKey(a);
+            Witness second = witnessKey(b);
+            if (first == null || second == null || first.declaration != second.declaration
+                    || first.inputs.size() != second.inputs.size()) return false;
+            for (int i = 0; i < first.inputs.size(); ++i) {
+                if (!sameBinding(first.inputs.get(i), second.inputs.get(i))) return false;
             }
+            return true;
+        }
+        return a.equals(b);
+    }
+
+    boolean confirmsWitnesses() throws Exception {
+        for (Witness[] equality : witnessEquations) {
+            if (!sameBinding(equality[0], equality[1])) return false;
         }
         return true;
     }
@@ -210,7 +234,7 @@ final class PartialLinkSubstitution {
             left.add(a);
             right.add(b);
         }
-        return source.isGenerated() && !typedDonor ? null : new Match(source, left, right);
+        return source.isGenerated() && !typedDonor ? null : new Match(source, left, right, typedDonor);
     }
 
     static Object operand(Mind mind, IArgument argument, long occurrence) throws Exception {

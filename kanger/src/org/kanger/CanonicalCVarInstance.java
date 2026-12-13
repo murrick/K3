@@ -36,7 +36,7 @@ final class CanonicalCVarInstance {
         }
     }
 
-    static boolean hasPersistentScope(Mind mind) throws Exception {
+    static boolean hasScopedWitnesses(Mind mind) throws Exception {
         if (!CompiledCVarScope.supported(mind)) return false;
         for (ITerm value : mind.getTerms()) {
             if (value.isDeleted(mind) || !value.isCVariable()) continue;

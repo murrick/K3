@@ -7,7 +7,6 @@ package org.kanger;
 import org.kanger.enums.ArgumentType;
 import java.util.List;
 
-import org.kanger.enums.QueryPass;
 import org.kanger.factory.RuleFactory;
 import org.kanger.interfaces.IArgument;
 import org.kanger.interfaces.IRule;
@@ -29,14 +28,14 @@ import java.util.HashSet;
  *
  * <p>A {@code *N} C-variable is a rule-scoped child used only while matching
  * and saturating the current Mind. It must never become the durable witness of
- * a generated stored Rule. At the ACCEPT materialization boundary, a transient
+ * a generated stored Rule. At the assertion qualification boundary, a transient
  * child that survives into a complete produced Domain is alpha-rebound to a
  * fresh {@code %N} root owned by that generated Rule. Durable root C-variables
  * already present in the Domain are preserved. Repeated occurrences of the
  * same transient child in one Domain share the same new root, while different
  * materialized Rules own independent witnesses.</p>
  *
- * <p>CHECK/HYPOTHESIS passes deliberately use rule-scoped children as runtime
+ * <p>Query and hypothesis passes deliberately use rule-scoped children as runtime
  * projections while proving or disproving a query. Rebinding those children
  * would change query semantics, so this helper must not durableize them.</p>
  *
@@ -75,7 +74,7 @@ public final class GeneratedCVarMaterializer {
                                                         Domain sourceDomain,
                                                         Mind mind,
                                                         Rule owner) throws Exception {
-        if (mind.getQueryPass() != QueryPass.ACCEPT
+        if (!mind.qualifiesAssertions()
                 || sourceDomain.isQuery(mind)
                 || !containsCVariable(sourceDomain, mind)) {
             return source;

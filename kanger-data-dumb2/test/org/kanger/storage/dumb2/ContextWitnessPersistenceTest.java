@@ -72,6 +72,33 @@ class ContextWitnessPersistenceTest {
     }
 
     @Test
+    void repeatedCheckPreservesDependentProductionsAndGraph() throws Exception {
+        try {
+            Mind mind = open();
+            assertTrue(mind.compile(SOURCE + HIT + NESTED + "!@v nested(v) -> after(v);"));
+            long revision = data.getRevision();
+            Map<Long, List<?>> before = witnesses(mind);
+            assertEquals(2, before.size());
+
+            for (int cycle = 0; cycle < 3; cycle++) {
+                assertEquals(Boolean.TRUE, mind.query("?"));
+                assertEquals(Boolean.TRUE, mind.query("?$u hit(u);"));
+                assertEquals(Boolean.TRUE, mind.query("?$v nested(v) && after(v);"));
+                assertTrue(mind.getValues().isEmpty());
+                assertEquals(before, witnesses(mind));
+                assertEquals(revision, data.getRevision());
+            }
+
+            close();
+            mind = open();
+            assertEquals(before, witnesses(mind));
+            assertEquals(Boolean.TRUE, mind.query("?$v nested(v) && after(v);"));
+        } finally {
+            close();
+        }
+    }
+
+    @Test
     void nestedIdentityAndLogicalComparisonSurviveReopenReindexAndPack() throws Exception {
         try {
             Mind mind = open();

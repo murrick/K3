@@ -124,7 +124,7 @@ public class Analyzer {
         mind.getValues().clear();
 
         result = checkDatabase(null, logging);
-        if (mind.getQueryPass() == org.kanger.enums.QueryPass.ACCEPT) {
+        if (mind.qualifiesAssertions()) {
             for (java.util.Map.Entry<Rule, java.util.List<Rule>> closure :
                     mind.partiallyClosedBranches().entrySet()) {
                 java.util.Set<String> origins = new java.util.LinkedHashSet<>();

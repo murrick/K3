@@ -171,6 +171,7 @@ public class Mind implements IMind {
     private final List<FrontierDomain> frontierDomains = new ArrayList<>();
     private CausalFrontierCapture causalFrontierCapture;
     private QueryPass queryPass = QueryPass.SILENCE;
+    private boolean checksScopedWitnesses;
     private List<IContextFederation.ExplainPass> activeExplainPasses;
     private final List<IContextFederation.FrontierObservation> queryConflicts = new ArrayList<>();
     private User user = null;
@@ -1716,15 +1717,18 @@ public class Mind implements IMind {
         return res;
     }
 
+    boolean qualifiesAssertions() {
+        QueryPass pass = getQueryPass();
+        return pass == QueryPass.ACCEPT || pass == QueryPass.CHECK && checksScopedWitnesses;
+    }
+
     ContextQualification qualifyCurrentContext(boolean logging) throws Exception {
-        // CHECK drops derived rules in its working view. Scoped productions are
-        // part of the durable graph and may only be removed by ordinary edits.
-        boolean publish = !isStorageUsed() || !CanonicalCVarInstance.hasPersistentScope(this);
-        return qualifyCurrentContext(logging, QueryPass.CHECK, publish);
+        boolean scopedWitnesses = CanonicalCVarInstance.hasScopedWitnesses(this);
+        return qualifyCurrentContext(logging, QueryPass.CHECK, scopedWitnesses);
     }
 
     boolean qualifyReplayedAssertions() throws Exception {
-        if (isStorageUsed() && CanonicalCVarInstance.hasPersistentScope(this)) {
+        if (isStorageUsed() && CanonicalCVarInstance.hasScopedWitnesses(this)) {
             // A portable layer contains original assertions. Rebuild derived
             // witness references through the same pass used by compile().
             return qualifyCurrentContext(false, QueryPass.ACCEPT, true).isValid();
@@ -1732,13 +1736,17 @@ public class Mind implements IMind {
         return queryCheck(false);
     }
 
-    private ContextQualification qualifyCurrentContext(boolean logging, QueryPass pass, boolean publish)
+    private ContextQualification qualifyCurrentContext(boolean logging, QueryPass pass, boolean scopedWitnesses)
             throws Exception {
+        // A stored scoped graph changes only through ordinary edits. CHECK
+        // still rebuilds and examines its working closure in both backends.
+        boolean publish = pass != QueryPass.CHECK || !isStorageUsed() || !scopedWitnesses;
         ContextQualification result;
 
         try (TechnicalMindTransaction tx = TechnicalMindTransaction.begin(this)) {
             Mind m = tx.mind();
             m.setQueryPass(pass);
+            m.checksScopedWitnesses = scopedWitnesses;
             boolean found = false;
             for (IRule rx : m.getRules()) {
                 if (pass == QueryPass.CHECK && rx.isGenerated()) {

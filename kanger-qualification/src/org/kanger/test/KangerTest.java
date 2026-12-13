@@ -2997,6 +2997,21 @@ public class KangerTest {
         if (!Boolean.TRUE.equals(context.query("-" + fact + ";"))) fail("Retraction rejected: " + fact);
     }
 
+    public void set_check_preserves_quantified_witness_productions() throws Exception {
+        mind = mind.clearWorkspace();
+        witnessAssertion("!@a $u rel(a,u); !@u rel(1,u) -> hit(u);", true);
+        witnessQuery("?$u hit(u);", true);
+        witnessAssertion("!@a $v outer(a,v);"
+                + "!@u @v hit(u) && outer(u,v) -> nested(v); !@v nested(v) -> after(v);", true);
+
+        for (int cycle = 0; cycle < 3; cycle++) {
+            witnessQuery("?", true);
+            witnessQuery("?$u hit(u);", true);
+            witnessQuery("?$v nested(v) && after(v);", true);
+            if (!mind.getValues().isEmpty()) fail("A dependent witness escaped into Values");
+        }
+    }
+
     public void set_witness_retraction_dependent_production() throws Exception {
         witnessRetractionCycles("!gate(1); !@a $u @b rel(a,u,b);"
                 + "!@u rel(1,u,1) && gate(1) -> hit(1);");
