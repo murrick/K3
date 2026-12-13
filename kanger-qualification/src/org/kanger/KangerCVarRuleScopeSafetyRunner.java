@@ -19,8 +19,10 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -112,28 +114,27 @@ public final class KangerCVarRuleScopeSafetyRunner {
         new DB().init(user);
         Mind mind = (Mind) new Mind(user).clearWorkspace();
 
-        mind.compile("!@x $y parent(y,x);"
-                + "!@x ~parent(x,x);"
-                + "!@x (male(x) || female(x)) && ~(male(x) && female(x));"
-                + "!@x @y father(x,y) -> male(x), parent(x,y);"
-                + "!@x @y mother(x,y) -> female(x), parent(x,y);"
-                + "!mother(Mary,Sarah);"
-                + "!mother(Alice,Bob);");
+        require(mind.compile("!@x $y rel(x,y);"
+                + "!@z rel(1,z) -> left(z);"
+                + "!@z rel(1,z) -> right(z);"
+                + "!@z rel(2,z) -> other(z);"), "scoped witness fixture rejected");
 
         ClosureSnapshot baseline = ClosureSnapshot.capture(mind);
-        require(baseline.abstractRuleIds.size() >= 2,
-                "fixture must materialize at least two abstract generated statements");
-        require(baseline.abstractTermIds.size() == baseline.abstractRuleIds.size(),
-                "independent generated statements must own distinct existential witnesses");
-
-        require(Boolean.TRUE.equals(mind.query("?$x parent(x,Sarah);", null, false)),
-                "parent query must be true");
-        List<ITerm> parentValues = mind.getValues().getValues("x");
-        require(parentValues.size() == 1,
-                "transient existential witness must not be exported as an additional Value");
-        require(!parentValues.get(0).isCVariable()
-                        && "Mary".equals(String.valueOf(parentValues.get(0).getValue())),
-                "only the concrete parent Mary must be exported from the fixture");
+        require(baseline.abstractRuleIds.size() == 3,
+                "fixture must produce three abstract generated statements");
+        require(baseline.abstractTermIds.size() == 2,
+                "two resolved environments must produce two canonical witnesses");
+        require(baseline.witnesses.get("left(1)") != null
+                        && baseline.witnesses.get("left(1)").equals(baseline.witnesses.get("right(1)")),
+                "left and right must preserve the same witness across accepting Rules");
+        require(baseline.witnesses.get("other(1)") != null
+                        && !baseline.witnesses.get("left(1)").equals(baseline.witnesses.get("other(1)")),
+                "a different resolved environment must preserve a distinct technical identity");
+        require(Boolean.TRUE.equals(mind.query("?$z left(z) && right(z);", null, false)),
+                "shared witness must support a join");
+        require(mind.getValues().isEmpty(), "canonical witness must not escape into Values");
+        require(mind.query("?$z left(z) && other(z);", null, false) == null,
+                "different environments must not establish a common witness");
 
         for (int cycle = 1; cycle <= 4; ++cycle) {
             require(Boolean.TRUE.equals(mind.query("?", null, false)),
@@ -145,7 +146,28 @@ public final class KangerCVarRuleScopeSafetyRunner {
                     "abstract generated Rule identities changed at qualification cycle " + cycle);
             require(current.abstractTermIds.equals(baseline.abstractTermIds),
                     "durable existential witness identities changed at qualification cycle " + cycle);
+            require(current.witnesses.equals(baseline.witnesses),
+                    "witness association changed at qualification cycle " + cycle);
         }
+
+        mind = (Mind) mind.clearWorkspace();
+        require(mind.compile("!@x $y parent(y,x);"
+                + "!@x ~parent(x,x);"
+                + "!@x (male(x) || female(x)) && ~(male(x) && female(x));"
+                + "!@x @y father(x,y) -> male(x), parent(x,y);"
+                + "!@x @y mother(x,y) -> female(x), parent(x,y);"
+                + "!mother(Mary,Sarah);"
+                + "!mother(Alice,Bob);"), "historical Values fixture rejected");
+
+        require(Boolean.TRUE.equals(mind.query("?$x parent(x,Sarah);", null, false)),
+                "parent query must be true");
+        List<ITerm> parentValues = mind.getValues().getValues("x");
+        require(parentValues.size() == 1,
+                "transient existential witness must not be exported as an additional Value");
+        require(!parentValues.get(0).isCVariable()
+                        && "Mary".equals(String.valueOf(parentValues.get(0).getValue())),
+                "only the concrete parent Mary must be exported from the fixture");
+
     }
 
     private static void verifyQueryProjectionIsolation() throws Exception {
@@ -217,19 +239,22 @@ public final class KangerCVarRuleScopeSafetyRunner {
         private final int generatedCount;
         private final Set<Long> abstractRuleIds;
         private final Set<Long> abstractTermIds;
+        private final Map<String, Long> witnesses;
 
         private ClosureSnapshot(int generatedCount,
                                 Set<Long> abstractRuleIds,
-                                Set<Long> abstractTermIds) {
+                                Set<Long> abstractTermIds, Map<String, Long> witnesses) {
             this.generatedCount = generatedCount;
             this.abstractRuleIds = abstractRuleIds;
             this.abstractTermIds = abstractTermIds;
+            this.witnesses = witnesses;
         }
 
         private static ClosureSnapshot capture(Mind mind) throws Exception {
             int generated = 0;
             Set<Long> abstractRules = new HashSet<>();
             Set<Long> abstractTerms = new HashSet<>();
+            Map<String, Long> witnesses = new HashMap<>();
 
             for (IRule candidate : mind.getRules()) {
                 Rule rule = (Rule) candidate;
@@ -253,15 +278,31 @@ public final class KangerCVarRuleScopeSafetyRunner {
                                     "generated Rule retains transient C-variable child: " + rule);
                             require(term.getParent(mind) == null,
                                     "durable generated C-variable must be a root: " + rule);
-                            require(term.getRuleId() == rule.getId(),
-                                    "durable generated C-variable must belong to its materialized Rule: " + rule);
+                            require(CanonicalCVarInstance.isCarrier(term),
+                                    "generated dependency must use a canonical instance: " + rule);
+                            List<?> key = (List<?>) term.getValue();
+                            require(key.size() == 2, "one resolved environment slot is required");
+                            Term declaration = mind.getTerms().get((Long) key.get(0));
+                            require(declaration != null && declaration.isCVariable()
+                                            && !CanonicalCVarInstance.isCarrier(declaration)
+                                            && declaration.getRuleId() == term.getRuleId()
+                                            && !mind.getRules().get(term.getRuleId()).isGenerated(),
+                                    "canonical instance must name its primary declaration: " + rule);
+                            Term input = mind.getTerms().get((Long) key.get(1));
+                            String predicate = domain.getPredicate(mind).toString(mind);
+                            int expected = predicate.equals("other(1)") ? 2 : 1;
+                            require(input != null && !input.isCVariable()
+                                            && input.getValue() instanceof Number
+                                            && ((Number) input.getValue()).doubleValue() == expected,
+                                    "canonical instance must preserve the resolved environment: " + rule);
+                            witnesses.put(predicate, term.getId());
                             abstractRules.add(rule.getId());
                             abstractTerms.add(term.getId());
                         }
                     }
                 }
             }
-            return new ClosureSnapshot(generated, abstractRules, abstractTerms);
+            return new ClosureSnapshot(generated, abstractRules, abstractTerms, witnesses);
         }
     }
 }

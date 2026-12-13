@@ -2997,6 +2997,25 @@ public class KangerTest {
         if (!Boolean.TRUE.equals(context.query("-" + fact + ";"))) fail("Retraction rejected: " + fact);
     }
 
+    public void set_dependent_witness_consumes_negative_consequence() throws Exception {
+        mind = mind.clearWorkspace();
+        witnessAssertion("!@x $y parent(y,x); !@x @y father(x,y) -> male(x); !~male(Mary);", true);
+        witnessAssertion("!@z parent(z,New) && ~father(Mary,z) -> proof(z);"
+                + "!@z proof(z) -> after(z);"
+                + "!@z parent(z,New) && ~father(Alice,z) -> unsupported(z);", true);
+        for (int cycle = 0; cycle < 2; cycle++) {
+            witnessQuery("?$z proof(z) && after(z);", true);
+            if (!mind.getValues().isEmpty()) fail("A canonical witness escaped into Values");
+            witnessQuery("?$z unsupported(z);", null);
+            witnessQuery("?", true);
+            witnessRemoveGate(mind, "~male(Mary)");
+            witnessQuery("?$z proof(z);", null);
+            witnessQuery("?$z after(z);", null);
+            witnessAssertion("!~male(Mary);", true);
+        }
+        witnessQuery("?$z proof(z) && after(z);", true);
+    }
+
     public void set_check_preserves_quantified_witness_productions() throws Exception {
         mind = mind.clearWorkspace();
         witnessAssertion("!@a $u rel(a,u); !@u rel(1,u) -> hit(u);", true);

@@ -479,6 +479,10 @@ public class Linker {
      *                   или превышении flood limit
      */
     private final Map<Domain, Set<PartialLinkSubstitution.Match>> partialExclusions = new HashMap<>();
+    // Activation belongs to this Linker invocation. Only the ordinary rotation
+    // and classification of the receiving rule can establish a consequence.
+    private final Set<Domain> scopedDemands = new HashSet<>();
+    private boolean scopedDemandChanged;
     private final Map<Rule, List<Rule>> partiallyClosedBranches = new LinkedHashMap<>();
 
     Map<Rule, List<Rule>> partiallyClosedBranches() {
@@ -487,6 +491,7 @@ public class Linker {
 
     public void link(Rule rule, boolean logging) throws Exception {
         partialExclusions.clear();
+        scopedDemands.clear();
         partiallyClosedBranches.clear();
 
         mind.getExcludedDomains().clear();
@@ -518,6 +523,7 @@ public class Linker {
 
         do {
 
+            scopedDemandChanged = false;
             ++passCounter;
             currentPass = passCounter;
             statistics.incrementPasses();
@@ -602,7 +608,8 @@ public class Linker {
             rotator(ruleList, causes, logging, assertionFrontier);
             if (seededAssertion) assertionFrontier.removeAll(assertionRules);
 
-        } while (seededAssertion && !assertionFrontier.isEmpty()
+        } while (scopedDemandChanged
+                || seededAssertion && !assertionFrontier.isEmpty()
                 || mind.getRules().isAction()
                 || mind.getTValues().isAction()
                 || mind.getFValues().isAction()
@@ -667,8 +674,11 @@ public class Linker {
                         if (calcFunctions(t, causes, logging)) {
                             result = true;
                         }
+                        if (t.stream().anyMatch(scopedDemands::contains)) {
+                            for (Domain literal : t) seedScopedDemand(literal, null, domainIndex);
+                        }
                         statistics.incrementDatabaseEvaluations();
-                        if (linkDatabase(t, causes, tvars, logging)) {
+                        if (linkDatabase(t, causes, tvars, domainIndex, logging)) {
                             result = true;
                         }
 
@@ -1096,7 +1106,7 @@ public class Linker {
         return null;
     }
 
-    private boolean classifyPartialBranch(List<Domain> tree, Set<TVariable> variables) throws Exception {
+    private boolean classifyPartialBranch(List<Domain> tree, Set<TVariable> variables, Map<DomainKey, List<IRule>> domainIndex) throws Exception {
         if (tree.isEmpty() || !mind.qualifiesAssertions()) return false;
         if (mind.getQueryPass() == QueryPass.CHECK && tree.stream()
                 .flatMap(literal -> partialExclusions.getOrDefault(literal, java.util.Collections.emptySet()).stream())
@@ -1128,7 +1138,10 @@ public class Linker {
             }
             if (!plain) continue;
             BranchApplication application = joinPartialBranch(tree, 0, head, bindings, supports, budget);
-            if (application == null || !application.usesDependentWitness()) continue;
+            if (application == null || !application.usesDependentWitness()) {
+                seedScopedDemands(tree, head, bindings, budget, domainIndex);
+                continue;
+            }
             List<TVariable> headVariables = head.getArguments().getTVariables(mind);
             List<Object> resolved = new ArrayList<>();
             for (TVariable variable : headVariables) {
@@ -1171,6 +1184,84 @@ public class Linker {
             }
         }
         return produced;
+    }
+
+    /**
+     * A proved premise can resolve the witness before the remaining premises
+     * have materialized. Send its concrete arguments to the ordinary rotator.
+     */
+    private void seedScopedDemands(List<Domain> tree, Domain head, PartialLinkSubstitution rotation,
+            int[] budget, Map<DomainKey, List<IRule>> domainIndex) throws Exception {
+        for (Domain supported : tree) {
+            if (supported == head) continue;
+            for (PartialLinkSubstitution.Match match : partialExclusions.getOrDefault(supported,
+                    Collections.emptySet())) {
+                if (!match.carriesDependency() || match.donor.isDeleted(mind)) continue;
+                if (--budget[0] < 0) throw new RuntimeErrorException(
+                        "Partial substitution limit exceeded before assertion qualification");
+                PartialLinkSubstitution binding = new PartialLinkSubstitution(rotation);
+                if (!match.apply(binding) || !binding.confirmsWitnesses()) continue;
+                for (Domain demand : tree) {
+                    if (demand == head || demand == supported) continue;
+                    seedScopedDemand(demand, binding, domainIndex);
+                }
+            }
+        }
+    }
+
+    private void seedScopedDemand(Domain demand, PartialLinkSubstitution binding,
+            Map<DomainKey, List<IRule>> domainIndex) throws Exception {
+        if (demand.isSystem(mind) || demand.isCalculated(mind)) return;
+        List<IRule> rules = domainIndex.get(new DomainKey(demand.getPredicateId(), !demand.isAntc()));
+        if (rules == null) return;
+        List<Object> stamp = new ArrayList<>();
+        boolean scoped = false;
+        for (IArgument argument : demand.getArguments()) {
+            Object value;
+            if (argument.getType() == ArgumentType.TVARIABLE) {
+                value = binding == null ? argument.getValue(mind)
+                        : binding.materializable(mind, (TVariable) argument.getObject(mind));
+            } else if (argument.getType() == ArgumentType.TERM) {
+                value = argument.getValue(mind);
+            } else {
+                return;
+            }
+            if (value == null || value instanceof ITerm && ((ITerm) value).isCVariable()
+                    && !CanonicalCVarInstance.isCarrier((ITerm) value)) return;
+            scoped |= value instanceof CanonicalCVarInstance
+                    || value instanceof ITerm && CanonicalCVarInstance.isCarrier((ITerm) value);
+            stamp.add(value);
+        }
+        if (!scoped) return;
+        for (IRule candidate : rules) {
+            if (candidate.isDeleted(mind) || candidate.isQuery() || candidate.isGenerated()) continue;
+            for (List<Domain> branch : ((Rule) candidate).getTree()) {
+                if (branch.size() == 1) continue;
+                for (Domain literal : branch) {
+                    if (literal.getPredicateId() != demand.getPredicateId() || literal.isAntc() == demand.isAntc()) continue;
+                    Map<TVariable, ITerm> seed = new LinkedHashMap<>();
+                    boolean compatible = true;
+                    for (int i = 0; i < stamp.size(); ++i) {
+                        Object value = stamp.get(i);
+                        ITerm term = value instanceof CanonicalCVarInstance
+                                ? ((CanonicalCVarInstance) value).intern(mind) : (ITerm) value;
+                        IArgument argument = literal.get(i);
+                        if (argument.getType() == ArgumentType.TVARIABLE) {
+                            ITerm prior = seed.putIfAbsent((TVariable) argument.getObject(mind), term);
+                            if (prior != null && prior.getId() != term.getId()) compatible = false;
+                        } else if (argument.getType() != ArgumentType.TERM
+                                || argument.getValue(mind).getId() != term.getId()) compatible = false;
+                        if (!compatible) break;
+                    }
+                    if (!compatible) continue;
+                    scopedDemandChanged |= scopedDemands.add(literal);
+                    for (Map.Entry<TVariable, ITerm> entry : seed.entrySet()) {
+                        if (mind.getTValues().find(entry.getKey(), entry.getValue()) == null)
+                            mind.getTValues().add(entry.getKey(), entry.getValue());
+                    }
+                }
+            }
+        }
     }
 
     private int markExcluded(boolean result, TValue[] subst, Domain master, Domain slave, Map<IRule, Set<Cause>> causes, Map<Solve, List<DeferredSolveCandidate>> variants, long operationId, boolean logging) throws Exception {
@@ -1264,7 +1355,7 @@ public class Linker {
      * @throws Exception при ошибке разрешения Domain, system predicate,
      *                   provenance или hypothesis state
      */
-    private boolean linkDatabase(List<Domain> tree, Map<IRule, Set<Cause>> causes, Set<TVariable> tvars, boolean logging) throws Exception {
+    private boolean linkDatabase(List<Domain> tree, Map<IRule, Set<Cause>> causes, Set<TVariable> tvars, Map<DomainKey, List<IRule>> domainIndex, boolean logging) throws Exception {
 
         boolean result = false;
         boolean occurs = false;
@@ -1328,7 +1419,7 @@ public class Linker {
                 }
             }
 
-            result |= classifyPartialBranch(tree, tvars);
+            result |= classifyPartialBranch(tree, tvars, domainIndex);
 
             if (candidates.size() == 1) {
                 for (Domain d : candidates) {
