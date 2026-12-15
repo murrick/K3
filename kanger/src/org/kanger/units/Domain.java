@@ -220,8 +220,13 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
     }
 
     public boolean setCauses(Collection<Cause> causes, Mind mind) throws Exception {
+        return setCauses(causes, java.util.Collections.emptySet(), mind);
+    }
+
+    /** Exact causes already identify premises closed in this branch. */
+    public boolean setCauses(Collection<Cause> causes, Collection<Cause> exactCauses, Mind mind) throws Exception {
         boolean result = false;
-        if (causes != null) {
+        if (causes != null || !exactCauses.isEmpty()) {
             ArgumentsList current = arguments.convertBase(mind);
             if (!mind.getDomainCauses().containsKey(this)) {
                 mind.getDomainCauses().put(this, new HashMap<>());
@@ -231,10 +236,14 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
             } else {
                 mind.getDomainCauses().get(this).get(current).clear();
             }
-            for (Cause c : causes) {
-                if (getOverlaps(c.getDonor().getArguments()) > 0) {
-                    mind.getDomainCauses().get(this).get(current).add(c);
-                    result = true;
+            Set<ICause> applicable = mind.getDomainCauses().get(this).get(current);
+            result = applicable.addAll(exactCauses);
+            if (causes != null) {
+                for (Cause c : causes) {
+                    if (getOverlaps(c.getDonor().getArguments()) > 0) {
+                        applicable.add(c);
+                        result = true;
+                    }
                 }
             }
         }

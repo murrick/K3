@@ -478,6 +478,7 @@ public class Linker {
      * @throws Exception при ошибке unification, вычисления, materialization
      *                   или превышении flood limit
      */
+    private final Map<Domain, Set<Cause>> concreteExclusionCauses = new HashMap<>();
     private final Map<Domain, Set<PartialLinkSubstitution.Match>> partialExclusions = new HashMap<>();
     // Activation belongs to this Linker invocation. Only the ordinary rotation
     // and classification of the receiving rule can establish a consequence.
@@ -491,6 +492,7 @@ public class Linker {
 
     public void link(Rule rule, boolean logging) throws Exception {
         partialExclusions.clear();
+        concreteExclusionCauses.clear();
         scopedDemands.clear();
         partiallyClosedBranches.clear();
 
@@ -1288,28 +1290,37 @@ public class Linker {
             occurrs = true;
         }
 
+        // Exact concrete matches close a literal without binding a variable.
+        if (r == null && !master.isSubstitutable() && !slave.isSubstitutable()
+                && !master.isAbstractive() && !slave.isAbstractive()
+                && master.isComplete() && slave.isComplete()
+                && master.equalsBase(slave)) {
+            r = master.getRule();
+            occurrs = true;
+        }
+
         if (r != null) {
 
             if (occurrs) {
                 TerminalSupportCapture.recordMatch(mind, master, slave, list, result);
                 Cause s = new Cause(master, slave, mind);
-                if (!causes.containsKey(r)) {
-                    causes.put(r, new HashSet<>());
-                }
-                if (causes.get(r).add(s)) {
-                    effects |= LinkerStatistics.EFFECT_NEW_CAUSE;
-                }
+                Set<Cause> matches = list.isEmpty()
+                        ? concreteExclusionCauses.computeIfAbsent(master, ignored -> new HashSet<>())
+                        : causes.computeIfAbsent(r, ignored -> new HashSet<>());
+                if (matches.add(s)) effects |= LinkerStatistics.EFFECT_NEW_CAUSE;
             }
 
             master.setExcluded(slave.getArguments(), mind);
-            if (variants == null) {
-                // Enumerate every SET permutation before these tuples constrain rotations.
-                pendingSetSolves.add(new ArrayList<TValue>(list));
-            } else {
-                if (!variants.containsKey(master)) variants.put(master, new ArrayList<>());
-                variants.get(master).add(new DeferredSolveCandidate(operationId, subst));
+            if (!list.isEmpty()) {
+                if (variants == null) {
+                    // Enumerate every SET permutation before these tuples constrain rotations.
+                    pendingSetSolves.add(new ArrayList<TValue>(list));
+                } else {
+                    if (!variants.containsKey(master)) variants.put(master, new ArrayList<>());
+                    variants.get(master).add(new DeferredSolveCandidate(operationId, subst));
+                }
+                effects |= LinkerStatistics.EFFECT_DEFERRED_SOLVE_CANDIDATE;
             }
-            effects |= LinkerStatistics.EFFECT_DEFERRED_SOLVE_CANDIDATE;
 
             if (occurrs && result && logging) {
                 mind.pushDebugLevel();
@@ -1324,6 +1335,19 @@ public class Linker {
         return effects;
     }
 
+
+    private boolean setBranchCauses(Domain head, Map<IRule, Set<Cause>> causes,
+            Set<Domain> excluded) throws Exception {
+        Set<Cause> concrete = java.util.Collections.emptySet();
+        for (Domain premise : excluded) {
+            if (premise.equals(head)) continue;
+            Set<Cause> matches = concreteExclusionCauses.get(premise);
+            if (matches == null) continue;
+            if (concrete.isEmpty()) concrete = new HashSet<>();
+            concrete.addAll(matches);
+        }
+        return head.setCauses(causes.get(head.getRule()), concrete, mind);
+    }
 
     /**
      * Классифицирует terminal branch и регистрирует её отложенный
@@ -1427,7 +1451,7 @@ public class Linker {
                     TerminalSupportCapture.record(mind, d, causes.get(d.getRule()));
                     TerminalSupportCapture.recordApplication(mind, d, tree, tvars);
                     occurs = true;
-                    if (!d.isStored(mind) && (d.setCauses(causes.get(d.getRule()), mind) || !calculated.isEmpty() || !excluded.isEmpty())) {
+                    if (!d.isStored(mind) && (setBranchCauses(d, causes, excluded) || !calculated.isEmpty() || !excluded.isEmpty())) {
                         boolean term = false;
                         boolean abst = false;
                         for (IArgument a : d.getArguments()) {
@@ -1458,7 +1482,7 @@ public class Linker {
                     // recursive production is materialized. Retain its qualified
                     // application while bindings and excluded premises are live.
                     TerminalSupportCapture.recordApplication(mind, d, tree, tvars);
-                    if (!d.isStored(mind) && d.setCauses(causes.get(d.getRule()), mind)) {
+                    if (!d.isStored(mind) && setBranchCauses(d, causes, excluded)) {
                         result = true;
                         d.setProduced(mind);
                         d.setSolves(solve, mind);
@@ -1476,7 +1500,7 @@ public class Linker {
                     if (!d.isStored(mind)) {
                         result = true;
                         d.setProduced(mind);
-                        d.setCauses(causes.get(d.getRule()), mind);
+                        setBranchCauses(d, causes, excluded);
                         d.setSolves(solve, mind);
                         if (logging) {
                             log.add(LogMode.STORAGE, "DB assumed record (c): " + d);
@@ -1501,7 +1525,7 @@ public class Linker {
                 }
                 if (candidates.size() == 1 && !excluded.isEmpty()) {
                     Domain d = candidates.toArray(new Domain[]{})[0];
-                    if (!d.isStored(mind) && d.setCauses(causes.get(d.getRule()), mind)) {
+                    if (!d.isStored(mind) && setBranchCauses(d, causes, excluded)) {
                         occurs = true;
                         result = true;
                         d.setProduced(mind);
