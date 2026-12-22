@@ -88,6 +88,8 @@ public class CachedDomain extends Domain {
                 ? null : byArguments.get(current);
         if (source != null) {
             selected.addAll(source);
+            if (selected.stream().anyMatch(cause -> !((Cause) cause).getDonorRuleIds().isEmpty()))
+                return selected;
             boolean shadow = Boolean.getBoolean("kanger.experiment.shadowCauseWeights");
             boolean fast = org.kanger.OptimizationOptions.enabled(mind, "resolvedCauseWeights");
             Map<ICause, Integer> resolved = fast ? guardedWeights(selected, mind) : null;
@@ -246,6 +248,12 @@ public class CachedDomain extends Domain {
         for (Long id : ownIds) if (donorIds.contains(id)) ++weight;
         return weight;
     }
+    @Override
+    public void addCause(ArgumentsList arguments, Cause cause, Mind mind) {
+        invalidateCauseMemo();
+        super.addCause(arguments, cause, mind);
+    }
+
     @Override
     public boolean setCauses(Collection<Cause> causes, Mind mind) throws Exception {
         invalidateCauseMemo();

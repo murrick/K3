@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Qualification of Rule-v2 without eager Domain/Term/Rule hydration. */
+/** Qualification of Rule-v3 without eager Domain/Term/Rule hydration. */
 public class RuleAdapterTest {
 
     @Test
@@ -146,6 +146,32 @@ public class RuleAdapterTest {
 
         assertEquals(11L, causes.get(0).asStruct().get("rule").getReferenceId());
         assertEquals(22L, causes.get(1).asStruct().get("rule").getReferenceId());
+    }
+
+    @Test
+    void groupedRefsRoundTripAndLegacyEdgesRemainReadable() throws Exception {
+        Mind mind = new Mind(new User());
+        Rule source = new Rule(mind);
+        source.setId(83L);
+        source.setMindId(mind.getId());
+        source.setPersistentOriginId(9601L);
+        source.setPersistentTreeIds(Arrays.<List<Long>>asList());
+        source.getCauses().add(Cause.joint(22L, Arrays.asList(31L, 30L)));
+        source.getCauses().add(Cause.joint(22L, Arrays.asList(30L, 31L, 30L)));
+        assertEquals(1, source.getCauses().size());
+        RuleAdapter adapter = RuleAdapter.INSTANCE;
+        byte[] grouped = StructuralValueCodec.encode(adapter.getDescriptor(), adapter.project(source, mind));
+        Rule restored = adapter.materialize(StructuralValueCodec.decode(adapter.getDescriptor(), grouped), mind);
+        assertEquals(source.getCauses(), restored.getCauses());
+        assertEquals(Arrays.asList(30L, 31L), ((Cause) restored.getCauses().iterator().next()).getDonorRuleIds());
+
+        source.getCauses().clear();
+        source.getCauses().add(cause(22L, 300L));
+        RuleAdapter historical = RuleAdapter.HISTORICAL;
+        byte[] legacy = StructuralValueCodec.encode(historical.getDescriptor(), historical.project(source, mind));
+        Rule legacyRule = historical.materialize(StructuralValueCodec.decode(historical.getDescriptor(), legacy), mind);
+        assertEquals(source.getCauses(), legacyRule.getCauses());
+        assertTrue(((Cause) legacyRule.getCauses().iterator().next()).getDonorRuleIds().isEmpty());
     }
 
     private static Cause cause(long ruleId, long predicateId) {

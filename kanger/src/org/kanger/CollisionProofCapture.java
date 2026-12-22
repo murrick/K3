@@ -25,7 +25,12 @@ final class CollisionProofCapture implements AutoCloseable {
     static final class Edge {
         final int rule;
         final int donor;
-        Edge(int rule, int donor) { this.rule = rule; this.donor = donor; }
+        final List<Integer> donors;
+        Edge(int rule, List<Integer> donors) {
+            this.rule = rule;
+            this.donors = Collections.unmodifiableList(new ArrayList<>(donors));
+            this.donor = donors.size() == 1 ? donors.get(0) : -1;
+        }
     }
 
     static final class Node {
@@ -122,7 +127,10 @@ final class CollisionProofCapture implements AutoCloseable {
             nodes.add(null); // reserve before visiting causes: cycles stay finite
             List<Edge> edges = new ArrayList<Edge>();
             for (ICause cause : rule.getCauses()) {
-                edges.add(new Edge(visit(cause.getRule(mind)), visit(cause.getDonor(mind))));
+                int basis = visit(cause.getRule(mind));
+                List<Integer> group = new ArrayList<>();
+                for (IRule donor : cause.getDonors(mind)) group.add(visit(donor));
+                edges.add(new Edge(basis, group));
             }
             String origin = rule.getOrigin();
             TerminalSupportCapture.Ground ground = null;

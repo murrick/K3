@@ -1111,23 +1111,45 @@ final class CanonicalCommandRuntimeReactor implements IReactor<JSONObject> {
         return result;
     }
 
-    private List<JSONObject> recurseCauses(IRule rule, IMind mind) throws Exception {
-        List<JSONObject> list = new ArrayList<JSONObject>();
-        if (rule == null) {
+    static List<JSONObject> recurseCauses(IRule rule, IMind mind) throws Exception {
+        return recurseCauses(rule, mind, new java.util.HashSet<Long>());
+    }
+
+    private static List<JSONObject> recurseCauses(IRule rule, IMind mind,
+            java.util.Set<Long> path) throws Exception {
+        List<JSONObject> list = new ArrayList<>();
+        if (rule == null || !path.add(rule.getId())) return list;
+        try {
+            for (ICause cause : rule.getCauses()) {
+                IRule basis = cause.getRule(mind);
+                JSONObject projected = new JSONObject().put("rule", basis == null
+                        ? JSONObject.NULL : new JSONObject(((Rule) basis).createMap(mind)));
+                List<IRule> donors = cause.getDonors(mind);
+                if (donors.size() == 1) {
+                    JSONObject donor = projectCauseDonor(cause, donors.get(0), mind, path);
+                    projected.put("donor", donor.get("donor")).put("causes", donor.get("causes"));
+                    if (donor.optBoolean("cycle")) projected.put("cycle", true);
+                } else {
+                    List<JSONObject> group = new ArrayList<>();
+                    for (IRule donor : donors) group.add(projectCauseDonor(cause, donor, mind, path));
+                    projected.put("donors", group);
+                }
+                list.add(projected);
+            }
             return list;
+        } finally {
+            path.remove(rule.getId());
         }
-        for (ICause cause : rule.getCauses()) {
-            IRule donor = cause.getDonor(mind);
-            JSONObject projected = new JSONObject()
-                    .put("rule", new JSONObject(
-                            ((Rule) cause.getRule(mind)).createMap(mind)))
-                    .put("donor", donor != null
-                            ? new JSONObject(((Rule) donor).createMap(mind))
-                            : new JSONObject(((Cause) cause).getDonor().createMap(mind)))
-                    .put("causes", recurseCauses(donor, mind));
-            list.add(projected);
-        }
-        return list;
+    }
+
+    private static JSONObject projectCauseDonor(ICause cause, IRule donor, IMind mind,
+            java.util.Set<Long> path) throws Exception {
+        org.kanger.primitives.Solve legacy = ((Cause) cause).getDonor();
+        JSONObject result = new JSONObject().put("donor", donor != null
+                ? new JSONObject(((Rule) donor).createMap(mind)) : legacy != null
+                ? new JSONObject(legacy.createMap(mind)) : JSONObject.NULL);
+        if (donor != null && path.contains(donor.getId())) result.put("cycle", true);
+        return result.put("causes", recurseCauses(donor, mind, path));
     }
 
     private long number(CommandInvocation invocation, String name) {

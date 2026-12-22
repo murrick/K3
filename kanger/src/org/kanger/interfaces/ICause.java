@@ -47,10 +47,17 @@ public interface ICause {
      * фазы вывода, описываемой узлом.
      *
      * @param mind Текущий уровень транзакции
-     * @return Объект IRule описывающий утверждение-донор.
+     * @return Единственный донор либо null для совместной группы.
      * @throws Exception
      */
     IRule getDonor(IMind mind) throws Exception;
+
+    /** Resolves all jointly required donors against the supplied Mind.
+     * Each unresolved reference is represented by a null entry.
+     */
+    default java.util.List<IRule> getDonors(IMind mind) throws Exception {
+        return java.util.Collections.singletonList(getDonor(mind));
+    }
 
     /**
      * Получить правило, явившееся основанием для

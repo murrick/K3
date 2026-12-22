@@ -2382,10 +2382,15 @@ public class Mind implements IMind {
                     if (candidate.isDeleted(m) || grounded.contains(candidate.getId())) continue;
                     for (org.kanger.interfaces.ICause cause : candidate.getCauses()) {
                         IRule source = cause.getRule(m);
-                        IRule donor = cause.getDonor(m);
-                        if (source != null && donor != null && !source.isDeleted(m)
-                                && !donor.isDeleted(m) && grounded.contains(source.getId())
-                                && grounded.contains(donor.getId())) {
+                        if (source == null || source.isDeleted(m) || !grounded.contains(source.getId())) continue;
+                        boolean supported = true;
+                        for (IRule donor : cause.getDonors(m)) {
+                            if (donor == null || donor.isDeleted(m) || !grounded.contains(donor.getId())) {
+                                supported = false;
+                                break;
+                            }
+                        }
+                        if (supported) {
                             changed |= grounded.add(candidate.getId());
                             break;
                         }

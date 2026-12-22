@@ -758,9 +758,16 @@ public class Rule implements IUnit<IRule>, IRule {
     public void packCauses(IMind mind) throws Exception {
         List<ICause> toDelete = new ArrayList<>();
         for (ICause c : causes) {
-            IRule r = c.getDonor(mind);
-            if (r == null || r.isDeleted(mind) || c.getRule(mind).isDeleted(mind)) {
+            IRule basis = c.getRule(mind);
+            if (basis == null || basis.isDeleted(mind)) {
                 toDelete.add(c);
+                continue;
+            }
+            for (IRule donor : c.getDonors(mind)) {
+                if (donor == null || donor.isDeleted(mind)) {
+                    toDelete.add(c);
+                    break;
+                }
             }
         }
         for (ICause c : toDelete) {

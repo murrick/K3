@@ -8,6 +8,7 @@ import org.kanger.interfaces.ICause;
 import org.kanger.interfaces.IRule;
 import org.kanger.interfaces.internal.IContextFederation;
 import org.kanger.primitives.Cause;
+import org.kanger.primitives.Solve;
 import org.kanger.units.Rule;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,6 +30,7 @@ public final class ContextProofProjection {
     }
     /** Semantic fact address; includes type and value, never foreign factory ids. */
     public static String factKey(IRule rule, Mind mind) throws Exception {
+        if (!rule.isStored()) return null;
         List<SemanticTermSnapshot> values = new ArrayList<>();
         for (org.kanger.interfaces.IArgument argument : rule.getArguments()) {
             org.kanger.interfaces.ITerm value = argument.getValue(mind);
@@ -72,9 +74,27 @@ public final class ContextProofProjection {
         try {
             for (ICause cause : rule.getCauses()) {
                 IRule reason = cause.getRule(mind);
-                IRule donor = cause.getDonor(mind);
+                List<IRule> donors = cause.getDonors(mind);
+                if (donors.size() > 1) {
+                    List<IContextFederation.ProofCause> group = new ArrayList<>();
+                    for (IRule member : donors) {
+                        boolean cycle = member != null && path.contains(member);
+                        group.add(new IContextFederation.ProofCause(-1, "",
+                                member == null ? null : member.getId(),
+                                member == null ? "" : ((Rule) member).toString(mind), cycle,
+                                member == null || cycle ? Collections.emptyList()
+                                        : causes(mind, member, path, source, query),
+                                false, null, null));
+                    }
+                    result.add(new IContextFederation.ProofCause(reason == null ? -1 : reason.getId(),
+                            reason == null ? "" : ((Rule) reason).toString(mind), null, "", false, group,
+                            false, null, null));
+                    continue;
+                }
+                IRule donor = donors.isEmpty() ? null : donors.get(0);
                 boolean cycle = donor != null && path.contains(donor);
-                String donorSource = ((Cause) cause).getDonor().toString(mind);
+                Solve legacy = ((Cause) cause).getDonor();
+                String donorSource = legacy == null ? "" : legacy.toString(mind);
                 boolean hypothesis = false;
                 if (donor == null || donor.getCauses().isEmpty()) {
                     for (org.kanger.interfaces.IHypothesis assumption : mind.getHypothesis())
@@ -83,7 +103,7 @@ public final class ContextProofProjection {
                 }
                 IContextFederation.ProofCause nativeCause = new IContextFederation.ProofCause(reason == null ? -1 : reason.getId(),
                         reason == null ? "" : ((Rule) reason).toString(mind), donor == null ? null : donor.getId(),
-                        donor == null ? ((Cause) cause).getDonor().toString(mind) : ((Rule) donor).toString(mind),
+                        donor == null ? donorSource : ((Rule) donor).toString(mind),
                         cycle, donor == null || cycle ? Collections.<IContextFederation.ProofCause>emptyList()
                                 : causes(mind, donor, path, source, query), hypothesis,
                         hypothesis ? source : null, hypothesis ? query : null);

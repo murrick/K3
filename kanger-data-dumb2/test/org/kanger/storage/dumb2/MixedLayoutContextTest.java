@@ -82,7 +82,7 @@ public class MixedLayoutContextTest {
             assertEquals("RULE", oldType.getTypeName());
             assertEquals("Rule-v1", oldType.getDescriptor().getName());
             assertEquals("RULE", currentType.getTypeName());
-            assertEquals("Rule-v2", currentType.getDescriptor().getName());
+            assertEquals("Rule-v3", currentType.getDescriptor().getName());
             assertTrue(oldType.getTypeCode() != currentType.getTypeCode());
 
             assertNull(oldStored.getData());
@@ -139,7 +139,7 @@ public class MixedLayoutContextTest {
                     migrated.getPersistentRecord().getTypeCode());
 
             assertEquals("RULE", targetType.getTypeName());
-            assertEquals("Rule-v2", targetType.getDescriptor().getName(),
+            assertEquals("Rule-v3", targetType.getDescriptor().getName(),
                     "reindex must write the current canonical layout");
 
             Rule restored = (Rule) migrated.getData(fixture.mind);
@@ -180,7 +180,7 @@ public class MixedLayoutContextTest {
             TypeDefinition targetType = store.resolveType(
                     migrated.getPersistentRecord().getTypeCode());
             assertEquals("RULE", targetType.getTypeName());
-            assertEquals("Rule-v2", targetType.getDescriptor().getName());
+            assertEquals("Rule-v3", targetType.getDescriptor().getName());
 
             Rule restored = (Rule) migrated.getData(fixture.mind);
             assertEquals(fixture.oldRule.getId(), restored.getId());
@@ -203,7 +203,7 @@ public class MixedLayoutContextTest {
                     (ContextStep) base.get(fixture.oldRule.getId());
             TypeDefinition targetType = reopened.resolveType(
                     migrated.getPersistentRecord().getTypeCode());
-            assertEquals("Rule-v2", targetType.getDescriptor().getName());
+            assertEquals("Rule-v3", targetType.getDescriptor().getName());
         } finally {
             reopened.close();
         }

@@ -144,7 +144,7 @@ public class ContextRuntimeLifecycleTest {
             TypeDefinition storedRuleType = physical.resolveType(
                     storedRule.getPersistentRecord().getTypeCode());
             assertEquals("RULE", storedRuleType.getTypeName());
-            assertEquals("Rule-v2", storedRuleType.getDescriptor().getName());
+            assertEquals("Rule-v3", storedRuleType.getDescriptor().getName());
             assertTrue(storedRule.getId() >= 0L);
             assertEquals(storedRule.getPersistentRecord().getHash(),
                     storedRule.getHash(),

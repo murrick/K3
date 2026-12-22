@@ -36,7 +36,6 @@ import org.kanger.enums.Tools;
 import org.kanger.exception.AuthenticationErrorException;
 import org.kanger.exception.CommandErrorException;
 import org.kanger.interfaces.*;
-import org.kanger.primitives.Cause;
 import org.kanger.primitives.Hypothesis;
 import org.kanger.primitives.LogEntry;
 import org.kanger.stores.HypothesisStore;
@@ -1034,18 +1033,8 @@ public class QueryProcessor implements IReactor<JSONObject> {
         return result;
     }
 
-    private List<JSONObject> recurseCauses(IRule r, IMind mind) throws Exception {
-        List<JSONObject> list = new ArrayList<>();
-        if (r != null) {
-            for (ICause cause : r.getCauses()) {
-                JSONObject c = new JSONObject()
-                        .put("rule", ((Rule) cause.getRule(mind)).createMap(mind))
-                        .put("donor", cause.getDonor(mind) != null ? ((Rule) cause.getDonor(mind)).createMap(mind) : ((Cause) cause).getDonor().createMap(mind))
-                        .put("causes", recurseCauses(cause.getDonor(mind), mind));
-                list.add(c);
-            }
-        }
-        return list;
+    private List<JSONObject> recurseCauses(IRule rule, IMind mind) throws Exception {
+        return CanonicalCommandRuntimeReactor.recurseCauses(rule, mind);
     }
 
     private JSONObject clearWorkspace(IUser user) throws Exception {

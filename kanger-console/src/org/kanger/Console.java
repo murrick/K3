@@ -1055,23 +1055,33 @@ public class Console {
     }
 
     public static void showCauses(IMind mind, Set<ICause> causes, int level) throws Exception {
+        showCauses(mind, causes, level, new java.util.HashSet<Long>());
+    }
+
+    private static void showCauses(IMind mind, Set<ICause> causes, int level,
+                                   java.util.Set<Long> path) throws Exception {
         String indent = "";
-        for (int i = 0; i <= level; ++i) {
-            indent += "\t";
-        }
+        for (int i = 0; i <= level; ++i) indent += "\t";
         if (level > 50) {
             System.out.printf("\t%s...\n", indent);
             return;
         }
-        boolean ruleShowed = false;
-        for (ICause c : causes) {
-            IRule donor = c.getDonor(mind);
-            if (donor != null) {
-                if (!ruleShowed) {
-                    System.out.printf("\t%sRule:  %s\n", indent, c.getRule(mind).toString().replaceAll("\n", " ").replaceAll("  ", " "));
+        for (ICause cause : causes) {
+            IRule basis = cause.getRule(mind);
+            if (basis != null)
+                System.out.printf("\t%sRule:  %s\n", indent, basis.toString().replaceAll("\n", " "));
+            java.util.List<IRule> donors = cause.getDonors(mind);
+            if (donors.size() > 1) System.out.printf("\t%sJoint donors:\n", indent);
+            for (IRule donor : donors) {
+                if (donor == null) {
+                    System.out.printf("\t%sCause: <unresolved>\n", indent);
+                } else if (path.add(donor.getId())) {
+                    System.out.printf("\t%sCause: %s\n", indent, donor);
+                    showCauses(mind, donor.getCauses(), level + 1, path);
+                    path.remove(donor.getId());
+                } else {
+                    System.out.printf("\t%sCause: %s [cycle]\n", indent, donor);
                 }
-                System.out.printf("\t%sCause: %s\n", indent, donor.toString());
-                showCauses(mind, donor.getCauses(), level + 1);
             }
         }
     }

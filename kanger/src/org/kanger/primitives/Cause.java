@@ -40,15 +40,20 @@ import org.kanger.storage.ByteBuffer;
 import org.kanger.units.Domain;
 import org.kanger.units.Rule;
 
-import java.util.Date;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.TreeSet;
 
 /**
  * Created by Dmitry G. Quznetsov on 27.05.20.
  */
 public class Cause implements ICause {
 
-    private Rule rule = null;
-    private Solve donor = null;
+    private Solve donor;
+    private List<Long> donorRuleIds = Collections.emptyList();
 
     private long ruleId = -1;
 
@@ -57,7 +62,6 @@ public class Cause implements ICause {
 
     public Cause(Domain dst, Domain src, Mind mind) throws Exception {
         this.donor = new Solve(src.getPredicate(), src.isAntc(), src.getArguments().convertBase(mind));
-        this.rule = (Rule) dst.getRule();
         this.ruleId = dst.getRuleId();
         SemanticEffectTelemetry.recordCause(this);
         QueryDemandTrace.recordCause(dst, src, mind);
@@ -66,80 +70,103 @@ public class Cause implements ICause {
         QueryTaintSolve.recordCause(dst, src, mind);
     }
 
+    /** One alternative with a simultaneous group of canonical logical donors. */
+    public static Cause joint(long ruleId, Collection<Long> donorIds) {
+        Cause cause = new Cause();
+        cause.ruleId = ruleId;
+        TreeSet<Long> ordered = new TreeSet<>(donorIds);
+        if (ruleId < 0 || ordered.isEmpty() || ordered.first() < 0)
+            throw new IllegalArgumentException("Invalid causal Rule references");
+        cause.donorRuleIds = Collections.unmodifiableList(new ArrayList<>(ordered));
+        return cause;
+    }
+
+    public List<Long> getDonorRuleIds() {
+        return donorRuleIds;
+    }
+
     public ByteBuffer pack() {
-        ByteBuffer packet = new ByteBuffer()
-                .putLong(ruleId)
-                .append(((Solve) donor).pack());
+        ByteBuffer packet = new ByteBuffer();
+        if (donorRuleIds.isEmpty()) return packet.putLong(ruleId).append(donor.pack()).createMarked();
+        packet.putLong(-1L).putLong(ruleId).putInt(donorRuleIds.size());
+        for (long id : donorRuleIds) packet.putLong(id);
         return packet.createMarked();
     }
 
     public Cause apply(ByteBuffer packet) throws Exception {
-        ruleId = packet.getLong();
-        try {
+        long id = packet.getLong();
+        if (id == -1L) {
+            long basis = packet.getLong();
+            int count = packet.getInt();
+            if (count < 1) throw new IllegalArgumentException("Empty causal donor group");
+            List<Long> ids = new ArrayList<>();
+            for (int i = 0; i < count; i++) ids.add(packet.getLong());
+            Cause group = joint(basis, ids);
+            if (group.donorRuleIds.size() != count) throw new IllegalArgumentException("Duplicate causal donor");
+            ruleId = group.ruleId;
+            donorRuleIds = group.donorRuleIds;
+            donor = null;
+        } else {
             packet.mark();
-            donor = new Solve().apply(packet);
-        } finally {
-            packet.release();
+            try {
+                setPersistentState(id, new Solve().apply(packet));
+            } finally {
+                packet.release();
+            }
         }
         return this;
     }
 
-    @Override
-    public int hashCode() {
-        int hash = 3;
-        hash = 47 * hash + (int) (ruleId ^ (ruleId >>> 32));
-        hash = 47 * hash + donor.hashCode();
-        return hash;
+    @Override public int hashCode() {
+        return Objects.hash(ruleId, donor, donorRuleIds);
     }
 
-    @Override
-    public boolean equals(Object o) {
-        try {
-            return o != null
-                    && o instanceof Cause
-                    && ((Cause) o).getRuleId() == ruleId
-                    && donor.equals(((Cause) o).getDonor());
-        } catch (Exception e) {
-            System.err.println(new Date());
-            e.printStackTrace(System.err);
-            return false;
-        }
+    @Override public boolean equals(Object other) {
+        if (!(other instanceof Cause)) return false;
+        Cause cause = (Cause) other;
+        return ruleId == cause.ruleId && donorRuleIds.equals(cause.donorRuleIds)
+                && (donor == null ? cause.donor == null : cause.donor != null
+                    && donor.isAntc() == cause.donor.isAntc() && donor.equals(cause.donor));
     }
 
     public UnitType getUnitType() {
         return UnitType.CAUSE;
     }
 
+    /** Legacy normalized donor projection, present only for legacy edges. */
     public Solve getDonor() {
         return donor;
     }
 
     @Override
     public IRule getDonor(IMind mind) throws Exception {
-        return ((RuleFactory) mind.getRules()).find(donor);
+        List<IRule> group = getDonors(mind);
+        return group.size() == 1 ? group.get(0) : null;
+    }
+
+    @Override
+    public List<IRule> getDonors(IMind mind) throws Exception {
+        RuleFactory rules = (RuleFactory) mind.getRules();
+        if (donor != null) return Collections.<IRule>singletonList(rules.find(donor));
+        List<IRule> group = new ArrayList<>();
+        for (long id : donorRuleIds) group.add(rules.get(id));
+        return group;
     }
 
     @Override
     public IRule getRule(IMind mind) throws Exception {
-        if (rule == null) {
-            rule = (Rule) mind.getRules().get(ruleId);
-        }
-        return rule;
+        return ((RuleFactory) mind.getRules()).get(ruleId);
     }
 
     public void setRule(Rule rule) {
-        this.rule = rule;
         this.ruleId = rule.getId();
     }
 
-    /**
-     * Restores persistent Cause references without resolving the owning Rule.
-     */
+    /** Restores one edge from a legacy packet without inferring application boundaries. */
     public void setPersistentState(long ruleId, Solve donor) {
-        if (donor == null) throw new NullPointerException("donor");
-        this.rule = null;
         this.ruleId = ruleId;
-        this.donor = donor;
+        this.donor = Objects.requireNonNull(donor, "donor");
+        this.donorRuleIds = Collections.emptyList();
     }
 
     public long getRuleId() {

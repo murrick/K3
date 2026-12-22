@@ -23,10 +23,15 @@ import java.util.Map;
 public final class RuleAdapter implements KangerUnitAdapter<Rule> {
 
     public static final String TYPE_NAME = "RULE";
-    public static final String LAYOUT_NAME = "Rule-v2";
-    public static final RuleAdapter INSTANCE = new RuleAdapter();
+    public static final String LAYOUT_NAME = "Rule-v3";
+    public static final RuleAdapter INSTANCE = new RuleAdapter(true);
+    static final RuleAdapter HISTORICAL = new RuleAdapter(false);
+    private final boolean grouped;
+    private final Descriptor descriptor;
 
-    private static final Descriptor DESCRIPTOR = Descriptor.struct(LAYOUT_NAME, Arrays.asList(
+    private RuleAdapter(boolean grouped) {
+        this.grouped = grouped;
+        descriptor = Descriptor.struct(grouped ? LAYOUT_NAME : "Rule-v2", Arrays.asList(
             Descriptor.field("id", Descriptor.INT64),
             Descriptor.field("mindId", Descriptor.INT64),
             Descriptor.field("deleted", Descriptor.BOOL),
@@ -44,13 +49,13 @@ public final class RuleAdapter implements KangerUnitAdapter<Rule> {
             Descriptor.field("termIndex",
                     Descriptor.list(Descriptor.ref("dictionary"))),
             Descriptor.field("causes", Descriptor.list(
-                    CauseStructuralAdapter.DESCRIPTOR))));
+                    grouped ? CauseStructuralAdapter.GROUP_DESCRIPTOR : CauseStructuralAdapter.DESCRIPTOR))));
 
-    private RuleAdapter() {}
+    }
 
     @Override public UnitType getRuntimeType() { return UnitType.RULE; }
     @Override public String getTypeName() { return TYPE_NAME; }
-    @Override public Descriptor getDescriptor() { return DESCRIPTOR; }
+    @Override public Descriptor getDescriptor() { return descriptor; }
 
     @Override
     public StructuralValue project(Rule value, Mind mind) throws Exception {
@@ -97,7 +102,7 @@ public final class RuleAdapter implements KangerUnitAdapter<Rule> {
         List<StructuralValue> causeValues =
                 new ArrayList<StructuralValue>(causes.size());
         for (Cause cause : causes)
-            causeValues.add(CauseStructuralAdapter.project(cause));
+            causeValues.add(grouped ? CauseStructuralAdapter.projectGroup(cause) : CauseStructuralAdapter.project(cause));
 
         Map<String, StructuralValue> fields =
                 new LinkedHashMap<String, StructuralValue>();
@@ -192,7 +197,7 @@ public final class RuleAdapter implements KangerUnitAdapter<Rule> {
         for (StructuralValue causeValue : causesValue.asList()) {
             if (causeValue.getKind() != StructuralValue.Kind.STRUCT)
                 throw new IOException("RULE cause entry must be STRUCT");
-            causes.add(CauseStructuralAdapter.materialize(causeValue));
+            causes.add(grouped ? CauseStructuralAdapter.materializeGroup(causeValue) : CauseStructuralAdapter.materialize(causeValue));
         }
 
         Rule result = new Rule(mind);
@@ -215,7 +220,15 @@ public final class RuleAdapter implements KangerUnitAdapter<Rule> {
         public int compare(Cause left, Cause right) {
             int compared = compareLong(left.getRuleId(), right.getRuleId());
             if (compared != 0) return compared;
-            return compareSolve(left.getDonor(), right.getDonor());
+            List<Long> leftIds = left.getDonorRuleIds();
+            List<Long> rightIds = right.getDonorRuleIds();
+            compared = Integer.compare(leftIds.size(), rightIds.size());
+            if (compared != 0) return compared;
+            for (int i = 0; i < leftIds.size(); i++) {
+                compared = Long.compare(leftIds.get(i), rightIds.get(i));
+                if (compared != 0) return compared;
+            }
+            return leftIds.isEmpty() ? compareSolve(left.getDonor(), right.getDonor()) : 0;
         }
     };
 

@@ -1163,6 +1163,10 @@ public class Linker {
                         : stamp.get(headVariables.indexOf(argument.getObject(mind)));
                 applied.add(new org.kanger.primitives.Argument(value));
             }
+            List<Long> donors = new ArrayList<>();
+            for (PartialLinkSubstitution.Match support : application.supports)
+                donors.add(support.donor.getId());
+            recordLogicalCause(head, applied, donors);
             if (head.isStored(applied, mind)) continue;
             Map<List<ITerm>, BranchApplication> byStamp =
                     partialProductions.computeIfAbsent(head, ignored -> new HashMap<>());
@@ -1336,17 +1340,47 @@ public class Linker {
     }
 
 
-    private boolean setBranchCauses(Domain head, Map<IRule, Set<Cause>> causes,
+    /** Preserve the existing admission test separately from provenance registration. */
+    private boolean hasBranchCauses(Domain head, Map<IRule, Set<Cause>> causes,
             Set<Domain> excluded) throws Exception {
-        Set<Cause> concrete = java.util.Collections.emptySet();
         for (Domain premise : excluded) {
             if (premise.equals(head)) continue;
             Set<Cause> matches = concreteExclusionCauses.get(premise);
-            if (matches == null) continue;
-            if (concrete.isEmpty()) concrete = new HashSet<>();
-            concrete.addAll(matches);
+            if (matches != null && !matches.isEmpty()) return true;
         }
-        return head.setCauses(causes.get(head.getRule()), concrete, mind);
+        Set<Cause> matches = causes.get(head.getRule());
+        if (matches != null)
+            for (Cause cause : matches)
+                if (head.getOverlaps(cause.getDonor().getArguments()) > 0) return true;
+        return false;
+    }
+
+    /** Consume the closed literals of this rotation before their arguments change. */
+    private void recordBranchCause(Domain head, Set<Domain> excluded) throws Exception {
+        if (excluded.isEmpty()) return;
+        RuleFactory rules = (RuleFactory) mind.getRules();
+        List<Long> donors = new ArrayList<>();
+        for (Domain premise : excluded) {
+            Solve call = new Solve(premise.getPredicate(mind), !premise.isAntc(),
+                    premise.getArguments().convertBase(mind));
+            IRule donor = rules.find(call);
+            if (donor == null || donor.isDeleted(mind)) return;
+            donors.add(donor.getId());
+        }
+        recordLogicalCause(head, head.getArguments().convertBase(mind), donors);
+    }
+
+    private void recordLogicalCause(Domain head, ArgumentsList arguments, List<Long> donors) throws Exception {
+        if (donors.isEmpty()) return;
+        Cause cause = Cause.joint(head.getRuleId(), donors);
+        RuleFactory rules = (RuleFactory) mind.getRules();
+        IRule existing = rules.find(new Solve(head.getPredicate(mind), head.isAntc(), arguments));
+        if (existing != null && !existing.isDeleted(mind)) {
+            if (rules.isGenerated(existing) && !existing.getCauses().contains(cause))
+                rules.editInference(existing).getCauses().add(cause);
+        } else {
+            head.addCause(arguments, cause, mind);
+        }
     }
 
     /**
@@ -1451,7 +1485,9 @@ public class Linker {
                     TerminalSupportCapture.record(mind, d, causes.get(d.getRule()));
                     TerminalSupportCapture.recordApplication(mind, d, tree, tvars);
                     occurs = true;
-                    if (!d.isStored(mind) && (setBranchCauses(d, causes, excluded) || !calculated.isEmpty() || !excluded.isEmpty())) {
+                    boolean storedHead = d.isStored(mind);
+                    if (storedHead) recordBranchCause(d, excluded);
+                    if (!storedHead && (hasBranchCauses(d, causes, excluded) || !calculated.isEmpty() || !excluded.isEmpty())) {
                         boolean term = false;
                         boolean abst = false;
                         for (IArgument a : d.getArguments()) {
@@ -1464,6 +1500,7 @@ public class Linker {
                         boolean skip = !term && abst && !(mind.qualifiesAssertions()
                                 && GeneratedCVarMaterializer.hasOnlyPrimaryWitnesses(d, mind));
                         if (!skip) {
+                            recordBranchCause(d, excluded);
                             result = true;
                             d.setProduced(mind);
                             d.setSolves(solve, mind);
@@ -1482,7 +1519,8 @@ public class Linker {
                     // recursive production is materialized. Retain its qualified
                     // application while bindings and excluded premises are live.
                     TerminalSupportCapture.recordApplication(mind, d, tree, tvars);
-                    if (!d.isStored(mind) && setBranchCauses(d, causes, excluded)) {
+                    if (hasBranchCauses(d, causes, excluded)) recordBranchCause(d, excluded);
+                    if (!d.isStored(mind) && hasBranchCauses(d, causes, excluded)) {
                         result = true;
                         d.setProduced(mind);
                         d.setSolves(solve, mind);
@@ -1497,10 +1535,10 @@ public class Linker {
             if (!calculated.isEmpty() && candidates.isEmpty() /*&& tree.size() - excluded.size() == calculated.size()*/) {
                 occurs = true;
                 for (Domain d : calculated) {
+                    recordBranchCause(d, excluded);
                     if (!d.isStored(mind)) {
                         result = true;
                         d.setProduced(mind);
-                        setBranchCauses(d, causes, excluded);
                         d.setSolves(solve, mind);
                         if (logging) {
                             log.add(LogMode.STORAGE, "DB assumed record (c): " + d);
@@ -1525,7 +1563,8 @@ public class Linker {
                 }
                 if (candidates.size() == 1 && !excluded.isEmpty()) {
                     Domain d = candidates.toArray(new Domain[]{})[0];
-                    if (!d.isStored(mind) && setBranchCauses(d, causes, excluded)) {
+                    if (hasBranchCauses(d, causes, excluded)) recordBranchCause(d, excluded);
+                    if (!d.isStored(mind) && hasBranchCauses(d, causes, excluded)) {
                         occurs = true;
                         result = true;
                         d.setProduced(mind);
@@ -1582,7 +1621,8 @@ public class Linker {
                     log.add(mode, "\tFrom rule: " + c.getRule(mind));
                     ruleShowed = true;
                 }
-                log.add(mode, "\t\tUsing: " + ((Cause) c).getDonor().toString(mind));
+                for (IRule donor : c.getDonors(mind))
+                    if (donor != null) log.add(mode, "\t\tUsing: " + donor.getOrigin());
             }
         }
     }
@@ -1604,6 +1644,8 @@ public class Linker {
                 }
                 if (d.isComplete()) {
 
+                    IRule prior = mind.getRules().find(d);
+                    boolean revived = prior != null && prior.isDeleted(mind);
                     IRule x = d.createStored(mind);
                     if (assertionFrontier != null && x.isGenerated()) assertionFrontier.add(x);
                     Map<List<ITerm>, BranchApplication> byStamp = partialProductions.get(d);
@@ -1626,10 +1668,11 @@ public class Linker {
                     if (d.isCalculated(mind)) {
                         ((Rule) x).getDomain().setCalculated(mind);
                     }
-                    if (d.getCauses(mind) != null) {
+                    Set<ICause> newCauses = d.getCauses(mind);
+                    if (revived || !x.getCauses().containsAll(newCauses)) {
                         x = ((RuleFactory) mind.getRules()).editInference(x);
-                        x.getCauses().clear();
-                        x.getCauses().addAll(d.getCauses(mind));
+                        if (revived) x.getCauses().clear();
+                        x.getCauses().addAll(newCauses);
                     }
                     if (d.getSolves(mind) != null) {
                         x = ((RuleFactory) mind.getRules()).editInference(x);

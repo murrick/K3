@@ -188,6 +188,8 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
             Set<ICause> tmp = mind.getDomainCauses().get(this).get(args.convertBase(mind));
             if (tmp != null) {
                 causes.addAll(tmp);
+                if (causes.stream().anyMatch(cause -> !((Cause) cause).getDonorRuleIds().isEmpty()))
+                    return causes;
                 SortedMap<Integer, Set<ICause>> map = new TreeMap<>();
                 for (ICause c : causes) {
                     int weight = 0;
@@ -217,6 +219,11 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
             }
         }
         return causes;
+    }
+
+    public void addCause(ArgumentsList arguments, Cause cause, Mind mind) {
+        mind.getDomainCauses().computeIfAbsent(this, ignored -> new HashMap<>())
+                .computeIfAbsent(arguments, ignored -> new HashSet<>()).add(cause);
     }
 
     public boolean setCauses(Collection<Cause> causes, Mind mind) throws Exception {

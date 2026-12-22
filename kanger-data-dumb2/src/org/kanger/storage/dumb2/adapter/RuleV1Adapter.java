@@ -23,8 +23,8 @@ import java.util.Map;
  * Historical Rule-v1 layout adapter.
  *
  * <p>This layout predates the persisted predicate/term acceleration indexes.
- * It remains readable so a Context may contain Rule-v1 and Rule-v2 records
- * simultaneously. Runtime writes never select this adapter; Rule-v2 is the
+ * It remains readable so a Context may contain Rule-v1 and newer records
+ * simultaneously. Runtime writes never select this adapter; Rule-v3 is the
  * canonical current layout.</p>
  */
 public final class RuleV1Adapter implements KangerUnitAdapter<Rule> {
@@ -179,7 +179,7 @@ public final class RuleV1Adapter implements KangerUnitAdapter<Rule> {
         result.setPersistentTreeIds(treeIds);
         /*
          * Deliberately do NOT mark reference indexes complete: Rule-v1 did not
-         * persist them. Rule-v2 canonical projection will derive them from the
+         * persist them. Current canonical projection will derive them from the
          * Domain graph if this object is rewritten/reindexed.
          */
         result.getCauses().clear();
