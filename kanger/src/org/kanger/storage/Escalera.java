@@ -256,7 +256,7 @@ public class Escalera implements ICache {
         Step s = new Step();
         s.setData(one);
         s.setId(one.getId());
-        s.setHash(one.getHash());
+        s.setHash(one.getIndexHash());
         IStep previousRoot = root;
         s.setNext(previousRoot);
         root = s;

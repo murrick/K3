@@ -92,6 +92,11 @@ public interface IUnit<T> {
      */
     int getHash() throws Exception;
 
+    /** Operational bucket stored by Escalera and storage adapters. */
+    default int getIndexHash() throws Exception {
+        return getHash();
+    }
+
     /**
      * Проверяет semantic equality с объектом того же logical kind.
      *

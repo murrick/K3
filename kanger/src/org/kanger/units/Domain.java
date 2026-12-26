@@ -575,6 +575,15 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
     }
 
     public int getHashStruct() throws Exception {
+        return org.kanger.internal.StructuralIdentity.domain(this).hashCode();
+    }
+
+    public boolean equalsToStruct(Domain to) throws Exception {
+        return this == to || to != null
+                && org.kanger.internal.StructuralIdentity.domain(this).equals(org.kanger.internal.StructuralIdentity.domain(to));
+    }
+
+    int getLegacyIndexHash() throws Exception {
         int hash = 3;
         hash = 47 * hash + (antc ? 1 : 0);
         hash = 47 * hash + (int) (predicateId ^ (predicateId >>> 32));
@@ -595,68 +604,11 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
                     }
                     break;
                 case FUNCTION:
-                    hash = 47 * hash + (i + 1) * ((Function) arguments.get(i).getObject(mind)).getHashStruct(getRule());
+                    hash = 47 * hash + (i + 1) * ((Function) arguments.get(i).getObject(mind)).getLegacyIndexHash(getRule());
                     break;
             }
         }
         return hash;
-    }
-
-    private static boolean sameCompiledScope(Term left, Term right, Rule leftOwner,
-            Rule rightOwner) {
-        List<TVariable> a = Term.readCVarScope(left);
-        List<TVariable> b = Term.readCVarScope(right);
-        if (a == null || b == null) return a == b;
-        if (a.size() != b.size()) return false;
-        for (int i = 0; i < a.size(); i++) {
-            if (a.get(i).getIndex() - leftOwner.getVarIndex()
-                    != b.get(i).getIndex() - rightOwner.getVarIndex()) return false;
-        }
-        return true;
-    }
-
-    public boolean equalsToStruct(Domain to) throws Exception {
-        if (to.isAntc() == antc
-                && to.getRange() == range
-                && to.getPredicateId() == predicateId) {
-            int i = 0;
-            for (; i < range; ++i) {
-                if (arguments.get(i).getType() == to.getArguments().get(i).getType()) {
-                    switch (arguments.get(i).getType()) {
-                        case TVARIABLE:
-                            if (getVarOrder(mind, i) != to.getVarOrder(mind, i)) {
-                                return false;
-                            }
-                            break;
-                        case TVALUE:
-                        case TERM:
-                            ITerm a = arguments.get(i).getValue(mind);
-                            ITerm b = to.getArguments().get(i).getValue(mind);
-                            if (a.isCVariable() && b.isCVariable()) {
-                                if (getVarOrder(mind, i) != to.getVarOrder(mind, i)
-                                        || !sameCompiledScope((Term) a, (Term) b, (Rule) getRule(),
-                                                (Rule) to.getRule())) {
-                                    return false;
-                                }
-                            } else if (a.getId() != b.getId()) {
-                                return false;
-                            }
-                            break;
-                        case FUNCTION:
-                            if (!((Function) arguments.get(i).getObject(mind))
-                                    .equalsToStruct((Function) to.getArguments().get(i).getObject(mind), getRule(), to.getRule())) {
-                                return false;
-                            }
-                            break;
-                    }
-                } else {
-                    return false;
-                }
-            }
-            return true;
-        } else {
-            return false;
-        }
     }
 
     @Override

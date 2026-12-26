@@ -363,6 +363,11 @@ public class Rule implements IUnit<IRule>, IRule {
 
     @Override
     public int getHash() throws Exception {
+        return org.kanger.internal.StructuralIdentity.rule(this).hashCode();
+    }
+
+    @Override
+    public int getIndexHash() throws Exception {
         if (stored || (tree.size() == 1 && tree.get(0).size() == 1 && !getDomain().isSubstitutable())) {
             return getDomain().getHashBase(mind);
         } else {
@@ -370,7 +375,7 @@ public class Rule implements IUnit<IRule>, IRule {
             for (List<Domain> list : tree) {
                 int sub = 0;
                 for (Domain d : list) {
-                    sub += d.getHashStruct();
+                    sub += d.getLegacyIndexHash();
                 }
                 hash += sub;
             }
@@ -378,37 +383,10 @@ public class Rule implements IUnit<IRule>, IRule {
         }
     }
 
-    private boolean branchEquals(List<Domain> a, List<Domain> b) throws Exception {
-        List<Domain> tmp = new ArrayList<>();
-        tmp.addAll(b);
-        for (Domain d : a) {
-            for (Domain x : tmp) {
-                if (d.equalsToStruct(x)) {
-                    tmp.remove(x);
-                    break;
-                }
-            }
-        }
-        return tmp.isEmpty();
-    }
-
     @Override
     public boolean equalsTo(IRule to) throws Exception {
-        if (getTree().size() == ((Rule) to).getTree().size()) {
-            List<List<Domain>> tmp = new ArrayList<>();
-            tmp.addAll(((Rule) to).getTree());
-            for (List<Domain> a : tree) {
-                for (List<Domain> b : tmp) {
-                    if (branchEquals(a, b)) {
-                        tmp.remove(b);
-                        break;
-                    }
-                }
-            }
-            return tmp.isEmpty();
-        } else {
-            return false;
-        }
+        return this == to || to instanceof Rule
+                && org.kanger.internal.StructuralIdentity.rule(this).equals(org.kanger.internal.StructuralIdentity.rule((Rule) to));
     }
 
     @Override

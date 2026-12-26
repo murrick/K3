@@ -28,6 +28,7 @@ package org.kanger.factory;
 import org.kanger.GeneratedCVarMaterializer;
 import org.kanger.Mind;
 import org.kanger.SemanticEffectTelemetry;
+import org.kanger.internal.StructuralIdentity;
 import org.kanger.User;
 import org.kanger.enums.QueryPass;
 import org.kanger.interfaces.IFactory;
@@ -322,7 +323,7 @@ public class RuleFactory implements IFactory<IRule> {
                 indexRuleLocked(rule);
                 candidateIndex.indexRule(rule);
             }
-            // Publish readiness only after all three correlated indexes are complete.
+            // Publish readiness only after all correlated indexes are complete.
             domainIndexInitialized = true;
         }
     }
@@ -884,17 +885,31 @@ public class RuleFactory implements IFactory<IRule> {
     }
 
     public IRule find(IRule rule) throws Exception {
+        Rule candidate = (Rule) rule;
+        LinkedHashSet<Long> candidates = new LinkedHashSet<>();
+        for (long id : Escalera.findCandidates(cache, candidate.getIndexHash())) candidates.add(id);
+        boolean structural = RuleCandidateIndex.needsStructuralIndex(candidate);
+        Object key = structural ? StructuralIdentity.registration(candidate) : null;
+        if (structural) collectStructureIds(key.hashCode(), candidates);
         IRule self = null;
-        for (long id : Escalera.findCandidates(cache, ((Rule) rule).getHash())) {
+        for (long id : candidates) {
             IRule one = get(id);
-            if (((Rule) one).equalsTo(rule)) {
-                if (one.getId() != rule.getId()) {
-                    return one;
-                }
+            if (one == null) continue;
+            if (one.getId() == candidate.getId()) {
                 self = one;
+            } else {
+                if (key == null) key = StructuralIdentity.registration(candidate);
+                Object other = StructuralIdentity.registration((Rule) one);
+                if (key.equals(other)) return one;
             }
         }
         return self;
+    }
+
+    private void collectStructureIds(int hash, LinkedHashSet<Long> result) throws Exception {
+        if (parentIndex != null) parentIndex.collectStructureIds(hash, result);
+        ensureDomainIndex();
+        candidateIndex.collectStructures(hash, result);
     }
 
     public IRule find(Hypothesis h) throws Exception {
