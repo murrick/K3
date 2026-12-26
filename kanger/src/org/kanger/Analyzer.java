@@ -124,19 +124,18 @@ public class Analyzer {
         mind.getValues().clear();
 
         result = checkDatabase(null, logging);
-        if (mind.qualifiesAssertions()) {
-            for (java.util.Map.Entry<Rule, java.util.List<Rule>> closure :
-                    mind.partiallyClosedBranches().entrySet()) {
-                java.util.Set<String> origins = new java.util.LinkedHashSet<>();
-                for (Rule donor : closure.getValue()) origins.add(diagnosticRule(donor));
-                ContextQualification.CollisionWitness witness = new ContextQualification.CollisionWitness(
-                        diagnosticRule(closure.getKey()), String.join("\n", origins));
-                if (!collisions.contains(witness)) {
-                    collisions.add(witness);
-                    CollisionProofCapture.recordBranchClosure(witness);
-                }
-                result = true;
+        for (java.util.Map.Entry<Rule, java.util.List<Rule>> closure :
+                mind.partiallyClosedBranches().entrySet()) {
+            if (!mind.qualifiesAssertions() && closure.getKey() != rule) continue;
+            java.util.Set<String> origins = new java.util.LinkedHashSet<>();
+            for (Rule donor : closure.getValue()) origins.add(diagnosticRule(donor));
+            ContextQualification.CollisionWitness witness = new ContextQualification.CollisionWitness(
+                    diagnosticRule(closure.getKey()), String.join("\n", origins));
+            if (!collisions.contains(witness)) {
+                collisions.add(witness);
+                CollisionProofCapture.recordBranchClosure(witness);
             }
+            result = true;
         }
 
 

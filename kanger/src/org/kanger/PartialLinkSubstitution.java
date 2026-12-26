@@ -218,7 +218,7 @@ final class PartialLinkSubstitution {
         Rule source = (Rule) donor.getRule();
         if (!org.kanger.internal.CompiledCVarScope.supported(mind) || source.isQuery() || source.isDeleted(mind)
                 || !isAssertedUnit(source, donor)
-                || receiver.isQuery(mind) || receiver.isSystem(mind) || donor.isSystem(mind)
+                || receiver.isSystem(mind) || donor.isSystem(mind)
                 || receiver.isCalculated(mind) || donor.isCalculated(mind)) return null;
         List<Object> left = new ArrayList<>();
         List<Object> right = new ArrayList<>();

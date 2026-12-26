@@ -2933,6 +2933,24 @@ public class KangerTest {
         witnessAssertion(source, compatible);
     }
 
+    public void set_quantified_witness_direct_query_scope() throws Exception {
+        witnessAssertion("!@a $u @b rel(u,a,b);", true);
+        witnessQuery("?$x rel(x,1,10) && rel(x,1,20);", true);
+        witnessQuery("?$x rel(x,1,10) && rel(x,2,10);", null);
+
+        mind = mind.clearWorkspace();
+        witnessAssertion("!$u @a rel(a,u);", true);
+        witnessQuery("?$x rel(1,x) && rel(2,x);", true);
+
+        mind = mind.clearWorkspace();
+        witnessAssertion("!rel(1,7); !rel(2,7);", true);
+        witnessQuery("?$x rel(1,x) && rel(2,x);", true);
+
+        mind = mind.clearWorkspace();
+        witnessAssertion("!$u rel(1,u); !$v rel(2,v);", true);
+        witnessQuery("?$x rel(1,x) && rel(2,x);", null);
+    }
+
     public void set_quantified_witness_missed_collision() throws Exception {
         witnessCollision("!@a @u ~(rel(a,u,1) && rel(a,u,2));", false);
     }

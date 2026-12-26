@@ -816,14 +816,15 @@ public class Linker {
                             statistics.incrementDomainPairs();
                             if (master.getPredicateId() == slave.getPredicateId() && master.isAntc() != slave.isAntc()) {
                                 if (DmzTerminalRestriction.deniesQueryPair(mind, master, slave)) continue;
-                                if (mind.qualifiesAssertions()) {
-                                    PartialLinkSubstitution.Match forward = PartialLinkSubstitution.match(mind, master, slave);
-                                    PartialLinkSubstitution.Match backward = PartialLinkSubstitution.match(mind, slave, master);
-                                    markExcluded(master, forward);
-                                    markExcluded(slave, backward);
-                                    if (forward != null && forward.carriesDependency()
-                                            || backward != null && backward.carriesDependency()) continue;
-                                }
+                                boolean assertions = mind.qualifiesAssertions();
+                                PartialLinkSubstitution.Match forward = assertions || master.isQuery(mind)
+                                        ? PartialLinkSubstitution.match(mind, master, slave) : null;
+                                PartialLinkSubstitution.Match backward = assertions || slave.isQuery(mind)
+                                        ? PartialLinkSubstitution.match(mind, slave, master) : null;
+                                markExcluded(master, forward);
+                                markExcluded(slave, backward);
+                                if (forward != null && forward.carriesDependency()
+                                        || backward != null && backward.carriesDependency()) continue;
                                 long operationId = statistics.incrementUnificationAttempts(
                                         currentPass == 1, rule.isQuery(), mind.getRules().isGenerated(rule));
                                 int operationEffects = 0;
@@ -1089,6 +1090,8 @@ public class Linker {
             // CHECK keeps the historical closure route for ordinary matches.
             if (residual == null && mind.getQueryPass() == QueryPass.CHECK
                     && supports.stream().noneMatch(PartialLinkSubstitution.Match::usesScopedWitness)) return null;
+            if (residual == null && tree.get(0).isQuery(mind)
+                    && supports.stream().noneMatch(PartialLinkSubstitution.Match::carriesDependency)) return null;
             return bindings.confirmsWitnesses() ? new BranchApplication(bindings, supports) : null;
         }
         Domain literal = tree.get(next);
@@ -1112,7 +1115,9 @@ public class Linker {
     }
 
     private boolean classifyPartialBranch(List<Domain> tree, Set<TVariable> variables, Map<DomainKey, List<IRule>> domainIndex) throws Exception {
-        if (tree.isEmpty() || !mind.qualifiesAssertions()) return false;
+        if (tree.isEmpty()) return false;
+        Rule receiver = (Rule) tree.get(0).getRule();
+        if (!mind.qualifiesAssertions() && !receiver.isQuery()) return false;
         if (mind.getQueryPass() == QueryPass.CHECK && tree.stream()
                 .flatMap(literal -> partialExclusions.getOrDefault(literal, java.util.Collections.emptySet()).stream())
                 .noneMatch(PartialLinkSubstitution.Match::usesScopedWitness)) return false;
@@ -1120,15 +1125,15 @@ public class Linker {
         for (Domain literal : tree) if (!bindings.useRotation(mind, literal)) return false;
         int[] budget = {4096};
         List<PartialLinkSubstitution.Match> supports = new ArrayList<>();
-        Rule receiver = (Rule) tree.get(0).getRule();
         BranchApplication closed = joinPartialBranch(tree, 0, null, bindings, supports, budget);
-        if (closed != null) {
+        if (closed != null && (!receiver.isQuery() || closed.usesDependentWitness())) {
             List<Rule> donors = new ArrayList<>();
             for (PartialLinkSubstitution.Match support : closed.supports) donors.add(support.donor);
             partiallyClosedBranches.putIfAbsent(receiver, donors);
             return false;
         }
 
+        if (receiver.isQuery()) return false;
         boolean produced = false;
         for (Domain head : tree) {
             if (!head.isAntc() || head.isSystem(mind) || head.isCalculated(mind)) continue;
