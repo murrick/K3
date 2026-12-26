@@ -25,6 +25,7 @@
 
 package org.kanger.compiler;
 
+import org.kanger.internal.RuleAssembly;
 import org.kanger.Mind;
 import org.kanger.QueryReplayContext;
 import org.kanger.enums.FunctionBinding;
@@ -128,30 +129,10 @@ public class Compiller {
 
         QueryReplayContext.observeCompilation(mind, orig, query, externals);
 
-        IRule r = new Rule(mind);
-        mind.getRules().register(r);
-        ((Rule) r).setOrigin(mind.getTerms().add(orig));
-        construct((Rule) r, ((Rule) r).getTree().get(0), root, antc, new HashMap<String, Argument>(),
+        Rule rule = RuleAssembly.start(mind, orig);
+        construct(rule, rule.getTree().get(0), root, antc, new HashMap<String, Argument>(),
                 new ArrayList<TVariable>(), new java.util.IdentityHashMap<Leaf, Argument>(), externals);
-
-        Rule submitted = (Rule) r;
-        long id = r.getId();
-        r = mind.getRules().add(r, !query);
-
-        if (r.getId() == id) {
-            ((Rule) r).setQuery(query);
-            mind.getRules().expand((Rule) r);
-        } else if (!submitted.isSecond() || r.isRestored(mind)) {
-            if (r.isRestored(mind)) {
-                // Rebind restored domains and register variable terminals in this
-                // transaction just as for a newly compiled declaration.
-                mind.getRules().expand((Rule) r);
-            }
-            ((Rule) r).setSecond(false);
-        } else {
-            ((Rule) r).setSecond(true);
-        }
-        return r;
+        return RuleAssembly.register(mind, rule, query, true);
     }
 
     private List<List<Domain>> construct(Rule r, List<Domain> t, Leaf root, boolean antc, Map<String, Argument> replacements, List<TVariable> outerUniversals,
@@ -254,9 +235,8 @@ public class Compiller {
 
         Argument p = null;
         if (("@".equals(root.getValue()) && antc) || ("$".equals(root.getValue()) && !antc)) {
-            TVariable t = mind.getTVars().createTVar(r, mind.getTerms().add(varName));
+            TVariable t = RuleAssembly.universal(mind, r, mind.getTerms().add(varName));
             p = new Argument(t);
-            r.setSubstitutable(true);
 
             ITerm c = null;
             for (Argument a : replacements.values()) {
@@ -266,28 +246,18 @@ public class Compiller {
                 }
             }
         } else if (("@".equals(root.getValue()) && !antc) || ("$".equals(root.getValue()) && antc)) {
-            Term declaration = (Term) mind.getTerms().createCVar(r, mind.getTerms().add(varName), null);
-            if (org.kanger.internal.CompiledCVarScope.supported(mind))
-                org.kanger.internal.CompiledCVarScope.record(declaration, outerUniversals);
+            Term declaration = RuleAssembly.existential(mind, r, mind.getTerms().add(varName), outerUniversals);
             p = new Argument((ITerm) declaration);
-            r.setAbstractive(true);
         }
         replacements.put(varName, p);
         return p;
     }
 
     private Domain compilePredicate(Rule r, Leaf root, boolean antc, Map<String, Argument> replacements, Queue<ITerm> externals) throws Exception {
-        Domain d = new Domain(mind);
-        d.setRule(r);
-        ArgumentsList arg = new ArgumentsList();
-        parseArgs(arg, root.getLeft(), 0, replacements, externals);
-        parseArgs(arg, root.getRight(), 0, replacements, externals);
-        org.kanger.units.Predicate pred = mind.getPredicates().add(mind.getTerms().add(root.getValue()), arg.size());
-        d.setPredicate(pred);
-        d.setAntc(antc);
-        d.getArguments().addAll(arg);
-        d = mind.getDomains().add(d.getPredicate(), d.isAntc(), d.getArguments(), d.getRule());
-        return d;
+        ArgumentsList arguments = new ArgumentsList();
+        parseArgs(arguments, root.getLeft(), 0, replacements, externals);
+        parseArgs(arguments, root.getRight(), 0, replacements, externals);
+        return RuleAssembly.literal(mind, r, mind.getTerms().add(root.getValue()), antc, arguments);
     }
 
     private void parseArgs(ArgumentsList arg, Leaf root, int level, Map<String, Argument> replacements, Queue<ITerm> externals) throws Exception {

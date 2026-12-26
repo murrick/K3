@@ -66,6 +66,15 @@ public final class SemanticTermSnapshot {
 
     public static SemanticTermSnapshot capture(ITerm value)
             throws Exception {
+        return capture(value, false);
+    }
+
+    /** Preserve compound payload shape when rebuilding a native assertion. */
+    static SemanticTermSnapshot captureStructure(ITerm value) throws Exception {
+        return capture(value, true);
+    }
+
+    private static SemanticTermSnapshot capture(ITerm value, boolean preserveStructure) throws Exception {
         if (!(value instanceof Term)) {
             throw new IllegalArgumentException(
                     "Semantic snapshot requires a Term");
@@ -98,11 +107,12 @@ public final class SemanticTermSnapshot {
             case SET:
                 return structured(
                         term,
-                        term.semanticMembers());
+                        preserveStructure ? castMembers(raw) : term.semanticMembers(),
+                        preserveStructure);
             case INTERVAL:
                 return structured(
                         term,
-                        castMembers(raw));
+                        castMembers(raw), preserveStructure);
             case TERM:
                 if (!(raw instanceof ITerm)) {
                     throw new IllegalStateException(
@@ -113,7 +123,7 @@ public final class SemanticTermSnapshot {
                         term.getHash(),
                         null,
                         Collections.singletonList(
-                                capture((ITerm) raw)));
+                                capture((ITerm) raw, preserveStructure)));
             default:
                 return new SemanticTermSnapshot(
                         term.getType(),
@@ -124,11 +134,11 @@ public final class SemanticTermSnapshot {
     }
 
     private static SemanticTermSnapshot structured(
-            Term term, Collection<ITerm> values) throws Exception {
+            Term term, Collection<ITerm> values, boolean preserveStructure) throws Exception {
         List<SemanticTermSnapshot> members =
                 new ArrayList<SemanticTermSnapshot>();
         for (ITerm value : values) {
-            members.add(capture(value));
+            members.add(capture(value, preserveStructure));
         }
         return new SemanticTermSnapshot(
                 term.getType(),

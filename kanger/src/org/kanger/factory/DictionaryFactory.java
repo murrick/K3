@@ -27,6 +27,7 @@ package org.kanger.factory;
 
 import org.kanger.Mind;
 import org.kanger.User;
+import org.kanger.enums.DataType;
 import org.kanger.enums.LogMode;
 import org.kanger.enums.UnitType;
 import org.kanger.interfaces.IFactory;
@@ -479,6 +480,20 @@ public class DictionaryFactory implements IFactory<ITerm> {
                 for (Object link : (List<?>) term.getValue()) {
                     long id = (Long) link;
                     if (referenced.add(id)) pending.addLast(id);
+                }
+            } else if (term != null) {
+                Object value = term.getValue();
+                if (term.getType() == DataType.TERM && value instanceof ITerm) {
+                    long id = ((ITerm) value).getId();
+                    if (referenced.add(id)) pending.addLast(id);
+                } else if ((term.getType() == DataType.SET
+                        || term.getType() == DataType.INTERVAL) && value instanceof Collection) {
+                    for (Object member : (Collection<?>) value) {
+                        if (member instanceof ITerm) {
+                            long id = ((ITerm) member).getId();
+                            if (referenced.add(id)) pending.addLast(id);
+                        }
+                    }
                 }
             }
         }

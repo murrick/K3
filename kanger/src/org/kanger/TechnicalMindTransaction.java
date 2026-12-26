@@ -42,29 +42,32 @@ final class TechnicalMindTransaction implements AutoCloseable {
 
     private final Mind parent;
     private final Mind child;
+    private final boolean publishRollbackResult;
     private boolean settlementStarted;
     private final Thread owner = Thread.currentThread();
 
-    private TechnicalMindTransaction(Mind parent) throws Exception {
-        this(parent, false);
-    }
-
-    private TechnicalMindTransaction(Mind parent, boolean isolated) throws Exception {
+    private TechnicalMindTransaction(Mind parent, boolean isolated, boolean publishRollbackResult) throws Exception {
         if (parent == null) {
             throw new IllegalArgumentException("Technical Mind transaction requires a parent");
         }
         this.parent = parent;
+        this.publishRollbackResult = publishRollbackResult;
         this.child = isolated ? Mind.ephemeralChild(parent) : new Mind(parent);
         TerminalSupportCapture.transactionOpened(parent, child);
         DmzReplayProvenance.transactionOpened(parent, child);
     }
 
     static TechnicalMindTransaction begin(Mind parent) throws Exception {
-        return new TechnicalMindTransaction(parent);
+        return new TechnicalMindTransaction(parent, false, true);
     }
 
     static TechnicalMindTransaction beginIsolated(Mind parent) throws Exception {
-        return new TechnicalMindTransaction(parent, true);
+        return new TechnicalMindTransaction(parent, true, true);
+    }
+
+    /** Opens a native write transaction whose abandoned result stays private. */
+    static TechnicalMindTransaction beginWithoutRollbackResult(Mind parent) throws Exception {
+        return new TechnicalMindTransaction(parent, false, false);
     }
 
     /** Internal permission for pending-source continuation in this still-owned frame. */
@@ -96,7 +99,8 @@ final class TechnicalMindTransaction implements AutoCloseable {
     void rollback() throws Exception {
         beginSettlement();
         try {
-            parent.release(child);
+            if (publishRollbackResult) parent.release(child);
+            else parent.discardEphemeral(child);
             DmzReplayProvenance.transactionSettled(child, false);
             TerminalSupportCapture.transactionSettled(child, TerminalSupportCapture.Outcome.ROLLED_BACK);
         } catch (Exception failure) {
