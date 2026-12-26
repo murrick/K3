@@ -207,7 +207,7 @@ final class PartialLinkSubstitution {
         return new Witness(declaration.getId(), inputs);
     }
 
-    private static boolean isAssertedUnit(Rule source, Domain donor) throws Exception {
+    static boolean isAssertedUnit(Rule source, Domain donor) throws Exception {
         for (List<Domain> clause : source.getTree()) {
             if (clause.size() == 1 && clause.get(0).getId() == donor.getId()) return true;
         }

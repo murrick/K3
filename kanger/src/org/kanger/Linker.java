@@ -478,6 +478,8 @@ public class Linker {
      * @throws Exception при ошибке unification, вычисления, materialization
      *                   или превышении flood limit
      */
+    // Alongside the native exclusion stamp, retain the Rule that actually closed it.
+    private final Map<Domain, Map<ArgumentsList, Set<Long>>> exclusionDonors = new HashMap<>();
     private final Map<Domain, Set<Cause>> concreteExclusionCauses = new HashMap<>();
     private final Map<Domain, Set<PartialLinkSubstitution.Match>> partialExclusions = new HashMap<>();
     // Activation belongs to this Linker invocation. Only the ordinary rotation
@@ -493,6 +495,7 @@ public class Linker {
     public void link(Rule rule, boolean logging) throws Exception {
         partialExclusions.clear();
         concreteExclusionCauses.clear();
+        exclusionDonors.clear();
         scopedDemands.clear();
         partiallyClosedBranches.clear();
 
@@ -1315,6 +1318,12 @@ public class Linker {
             }
 
             master.setExcluded(slave.getArguments(), mind);
+            Rule donor = (Rule) slave.getRule();
+            if (!donor.isQuery() && PartialLinkSubstitution.isAssertedUnit(donor, slave)) {
+                exclusionDonors.computeIfAbsent(master, ignored -> new HashMap<>())
+                        .computeIfAbsent(slave.getArguments().convertBase(mind), ignored -> new LinkedHashSet<>())
+                        .add(donor.getId());
+            }
             if (!list.isEmpty()) {
                 if (variants == null) {
                     // Enumerate every SET permutation before these tuples constrain rotations.
@@ -1357,17 +1366,35 @@ public class Linker {
 
     /** Consume the closed literals of this rotation before their arguments change. */
     private void recordBranchCause(Domain head, Set<Domain> excluded) throws Exception {
-        if (excluded.isEmpty()) return;
         RuleFactory rules = (RuleFactory) mind.getRules();
-        List<Long> donors = new ArrayList<>();
+        Set<Set<Long>> groups = Collections.singleton(Collections.emptySet());
         for (Domain premise : excluded) {
-            Solve call = new Solve(premise.getPredicate(mind), !premise.isAntc(),
-                    premise.getArguments().convertBase(mind));
-            IRule donor = rules.find(call);
-            if (donor == null || donor.isDeleted(mind)) return;
-            donors.add(donor.getId());
+            if (premise.equals(head)) continue;
+            Map<ArgumentsList, Set<Long>> matches = exclusionDonors.get(premise);
+            if (matches == null) return;
+            Set<Long> donors = new LinkedHashSet<>();
+            for (Map.Entry<ArgumentsList, Set<Long>> match : matches.entrySet()) {
+                if (!premise.getArguments().equalsBase(mind, match.getKey())) continue;
+                for (long id : match.getValue()) {
+                    IRule donor = rules.get(id);
+                    if (donor != null && !donor.isDeleted(mind)) donors.add(id);
+                }
+            }
+            if (donors.isEmpty()) return;
+            Set<Set<Long>> alternatives = new LinkedHashSet<>();
+            for (Set<Long> group : groups) {
+                for (long donor : donors) {
+                    Set<Long> joint = new LinkedHashSet<>(group);
+                    joint.add(donor);
+                    alternatives.add(joint);
+                }
+            }
+            groups = alternatives;
         }
-        recordLogicalCause(head, head.getArguments().convertBase(mind), donors);
+        ArgumentsList arguments = head.getArguments().convertBase(mind);
+        for (Set<Long> group : groups) {
+            if (!group.isEmpty()) recordLogicalCause(head, arguments, new ArrayList<>(group));
+        }
     }
 
     private void recordLogicalCause(Domain head, ArgumentsList arguments, List<Long> donors) throws Exception {
