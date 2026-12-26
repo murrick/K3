@@ -149,17 +149,21 @@ public final class GeneratedCVarMaterializer {
     static boolean qualifiesPrimaryWitnesses(Domain domain, Mind mind) throws Exception {
         QueryPass pass = mind.getQueryPass();
         return (pass == QueryPass.ACCEPT || pass == QueryPass.CHECK)
-                && hasOnlyPrimaryWitnesses(domain, mind);
+                && hasClosedPrimaryWitnesses(domain, mind);
     }
 
-    /** Only closed primary witnesses: no fresh existential dependency is introduced. */
-    static boolean hasOnlyPrimaryWitnesses(Domain domain, Mind mind) throws Exception {
-        if (domain.getRange() == 0) return false;
+    /** At least one primary root, with no transient or dependent abstract argument. */
+    private static boolean hasClosedPrimaryWitnesses(Domain domain, Mind mind) throws Exception {
+        boolean found = false;
         for (IArgument argument : domain.getArguments()) {
             ITerm value = argument.getValue(mind);
-            if (!(value instanceof Term) || !value.isCVariable() || primaryOrigin((Term) value, mind) == null) return false;
+            if (value == null) return false;
+            if (value.isCVariable()) {
+                if (primaryOrigin((Term) value, mind) == null) return false;
+                found = true;
+            }
         }
-        return true;
+        return found;
     }
 
     private static boolean containsCVariable(Domain domain, Mind mind) throws Exception {
