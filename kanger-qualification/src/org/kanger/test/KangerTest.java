@@ -2933,6 +2933,45 @@ public class KangerTest {
         witnessAssertion(source, compatible);
     }
 
+    public void set_quantified_witness_direct_query_scope() throws Exception {
+        witnessAssertion("!@a $u @b rel(u,a,b);", true);
+        witnessQuery("?$x rel(x,1,10) && rel(x,1,20);", true);
+        witnessQuery("?$x rel(x,1,10) && rel(x,2,10);", null);
+
+        mind = mind.clearWorkspace();
+        witnessAssertion("!$u @a rel(a,u);", true);
+        witnessQuery("?$x rel(1,x) && rel(2,x);", true);
+
+        mind = mind.clearWorkspace();
+        witnessAssertion("!rel(1,7); !rel(2,7);", true);
+        witnessQuery("?$x rel(1,x) && rel(2,x);", true);
+
+        mind = mind.clearWorkspace();
+        witnessAssertion("!$u rel(1,u); !$v rel(2,v);", true);
+        witnessQuery("?$x rel(1,x) && rel(2,x);", null);
+    }
+
+    public void set_quantified_witness_mixed_product() throws Exception {
+        String donor = "!$u @a $v @b $w rel(u,a,v,b,w);";
+        witnessAssertion(donor
+                + " !@x @y @z rel(x,1,y,10,z)->p(x,x,y,z);", true);
+        String query = "?$x $y $z p(x,x,y,z);";
+        witnessQuery(query, true);
+        witnessQuery("?", true);
+        witnessQuery("?", true);
+        witnessQuery(query, true);
+        Long donorId = null;
+        for (IRule rule : mind.getRules()) {
+            if (!rule.isDeleted(mind) && donor.equals(rule.getOrigin())) {
+                donorId = rule.getId();
+                break;
+            }
+        }
+        if (donorId == null) fail("Missing primary donor: " + donor);
+        witnessQuery("-rule(" + donorId + ");", true);
+        witnessQuery(query, null);
+    }
+
     public void set_quantified_witness_missed_collision() throws Exception {
         witnessCollision("!@a @u ~(rel(a,u,1) && rel(a,u,2));", false);
     }

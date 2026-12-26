@@ -6,8 +6,11 @@
 package org.kanger.factory;
 
 import org.kanger.Mind;
+import org.kanger.internal.StructuralIdentity;
+import org.kanger.units.Term;
 import org.kanger.enums.ArgumentType;
 import org.kanger.interfaces.IArgument;
+import org.kanger.interfaces.ITerm;
 import org.kanger.units.Domain;
 import org.kanger.units.Rule;
 import org.kanger.units.TValue;
@@ -286,18 +289,21 @@ final class RuleCandidateIndex {
         private final Map<SignatureKey, LinkedHashSet<Long>> signatures;
         private final Map<SignatureKey, LinkedHashSet<Long>> fallbackSignatures;
         private final Map<PositionKey, LinkedHashSet<Long>> positions;
+        private final Map<Integer, LinkedHashSet<Long>> structures;
 
         private Snapshot(Map<SignatureKey, LinkedHashSet<Long>> signatures,
                          Map<SignatureKey, LinkedHashSet<Long>> fallbackSignatures,
-                         Map<PositionKey, LinkedHashSet<Long>> positions) {
+                         Map<PositionKey, LinkedHashSet<Long>> positions,
+                         Map<Integer, LinkedHashSet<Long>> structures) {
             this.signatures = signatures;
             this.fallbackSignatures = fallbackSignatures;
             this.positions = positions;
+            this.structures = structures;
         }
     }
 
     /**
-     * One guard protects the three correlated indexes and their transaction
+     * One guard protects the correlated indexes and their transaction
      * journals. Candidate reads must observe one coherent version rather than
      * copying a LinkedHashSet while a concurrent child commit mutates it.
      */
@@ -308,6 +314,7 @@ final class RuleCandidateIndex {
     private final IdIndex<SignatureKey> signatures = new IdIndex<>();
     private final IdIndex<SignatureKey> fallbackSignatures = new IdIndex<>();
     private final IdIndex<PositionKey> positions = new IdIndex<>();
+    private final IdIndex<Integer> structures = new IdIndex<>();
     private final Map<Mind, Map<BatchKey, BatchSummary>> batchSummaries = new WeakHashMap<>();
     private long version = 0L;
 
@@ -317,6 +324,17 @@ final class RuleCandidateIndex {
             signatures.clear();
             fallbackSignatures.clear();
             positions.clear();
+            structures.clear();
+            batchSummaries.clear();
+            ++version;
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    void clearBatchSummaries() {
+        writeLock.lock();
+        try {
             batchSummaries.clear();
             ++version;
         } finally {
@@ -330,6 +348,7 @@ final class RuleCandidateIndex {
             signatures.mark();
             fallbackSignatures.mark();
             positions.mark();
+            structures.mark();
         } finally {
             writeLock.unlock();
         }
@@ -341,6 +360,7 @@ final class RuleCandidateIndex {
             signatures.commit();
             fallbackSignatures.commit();
             positions.commit();
+            structures.commit();
         } finally {
             writeLock.unlock();
         }
@@ -352,6 +372,7 @@ final class RuleCandidateIndex {
             signatures.release();
             fallbackSignatures.release();
             positions.release();
+            structures.release();
             batchSummaries.clear();
             ++version;
         } finally {
@@ -363,7 +384,7 @@ final class RuleCandidateIndex {
         readLock.lock();
         try {
             return new Snapshot(signatures.snapshot(),
-                    fallbackSignatures.snapshot(), positions.snapshot());
+                    fallbackSignatures.snapshot(), positions.snapshot(), structures.snapshot());
         } finally {
             readLock.unlock();
         }
@@ -377,11 +398,36 @@ final class RuleCandidateIndex {
             signatures.mergeFrom(childSnapshot.signatures);
             fallbackSignatures.mergeFrom(childSnapshot.fallbackSignatures);
             positions.mergeFrom(childSnapshot.positions);
+            structures.mergeFrom(childSnapshot.structures);
             batchSummaries.clear();
             ++version;
         } finally {
             writeLock.unlock();
         }
+    }
+
+    private static Integer registrationBucket(Rule rule) throws Exception {
+        return needsStructuralIndex(rule) ? StructuralIdentity.registration(rule).hashCode() : null;
+    }
+
+    /** Fixed arguments already have local canonical IDs in the operational index. */
+    static boolean needsStructuralIndex(Rule rule) throws Exception {
+        List<List<Domain>> tree = rule.getTree();
+        if (tree.size() != 1 || tree.get(0).size() != 1) return true;
+        for (org.kanger.interfaces.IArgument arg : tree.get(0).get(0).getArguments()) {
+            if (arg.getType() != org.kanger.enums.ArgumentType.TERM) return true;
+            ITerm term = arg.getValue(rule.getMind());
+            if (term == null || term.isCVariable() && ((Term) term).getRuleId() == rule.getId()) return true;
+            switch (term.getType()) {
+                case SET:
+                case INTERVAL:
+                case TERM:
+                    return true;
+                default:
+                    break;
+            }
+        }
+        return false;
     }
 
     private boolean positionalEligible(Rule rule) throws Exception {
@@ -393,10 +439,12 @@ final class RuleCandidateIndex {
 
     void indexRule(Rule rule) throws Exception {
         if (rule == null) return;
+        Integer structure = registrationBucket(rule);
         writeLock.lock();
         try {
             batchSummaries.clear();
             ++version;
+            if (structure != null) structures.add(structure, rule.getId());
             boolean positional = positionalEligible(rule);
             for (List<Domain> branch : rule.getTree()) {
                 for (Domain domain : branch) {
@@ -421,10 +469,12 @@ final class RuleCandidateIndex {
 
     void unindexRule(Rule rule) throws Exception {
         if (rule == null) return;
+        Integer structure = registrationBucket(rule);
         writeLock.lock();
         try {
             batchSummaries.clear();
             ++version;
+            if (structure != null) structures.remove(structure, rule.getId());
             for (List<Domain> branch : rule.getTree()) {
                 for (Domain domain : branch) {
                     SignatureKey signature = signature(domain, domain.isAntc());
@@ -443,6 +493,15 @@ final class RuleCandidateIndex {
             }
         } finally {
             writeLock.unlock();
+        }
+    }
+
+    void collectStructures(int hash, LinkedHashSet<Long> result) {
+        readLock.lock();
+        try {
+            result.addAll(structures.get(hash));
+        } finally {
+            readLock.unlock();
         }
     }
 
@@ -479,7 +538,7 @@ final class RuleCandidateIndex {
             return false;
         }
         Rule sourceRule = (Rule) source.getRule();
-        if (!sourceRule.isGenerated() && !candidate.isGenerated()) {
+        if (!mind.getRules().isGenerated(sourceRule) && !mind.getRules().isGenerated(candidate)) {
             return false;
         }
 
@@ -549,7 +608,7 @@ final class RuleCandidateIndex {
                 ? (sourceRule.getMind() == null ? mind : sourceRule.getMind())
                 : null;
         BatchKey batchKey = batchEligible
-                ? new BatchKey(signature, sourceRule.isGenerated())
+                ? new BatchKey(signature, activeMind.getRules().isGenerated(sourceRule))
                 : null;
 
         LinkedHashSet<Long> selected;

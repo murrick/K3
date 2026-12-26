@@ -438,6 +438,15 @@ public class Function implements IUnit<Function> {
      * Computes a Rule-relative structural hash with normalized TVariable indexes.
      */
     public int getHashStruct(IRule r) throws Exception {
+        return org.kanger.internal.StructuralIdentity.function(this, r).hashCode();
+    }
+
+    public boolean equalsToStruct(Function f, IRule left, IRule right) throws Exception {
+        return org.kanger.internal.StructuralIdentity.function(this, left)
+                .equals(org.kanger.internal.StructuralIdentity.function(f, right));
+    }
+
+    int getLegacyIndexHash(IRule r) throws Exception {
         int hash = 3;
         hash = 47 * hash + (int) (nameId ^ (nameId >>> 32));
         hash = 47 * hash + range;
@@ -453,47 +462,11 @@ public class Function implements IUnit<Function> {
                     hash = 47 * hash + (i + 1) * (int) (id ^ (id >>> 32));
                     break;
                 case FUNCTION:
-                    hash = 47 * hash + (i + 1) * ((Function) arguments.get(i).getObject(mind)).getHashStruct(r);
+                    hash = 47 * hash + (i + 1) * ((Function) arguments.get(i).getObject(mind)).getLegacyIndexHash(r);
                     break;
             }
         }
         return hash;
-    }
-
-    /**
-     * Compares two recursive function structures across Rule-local variable spaces.
-     */
-    public boolean equalsToStruct(Function f, IRule left, IRule rule) throws Exception {
-        if (nameId == f.nameId && range == f.getRange() && binding == f.getBinding()) {
-            for (int i = 0; i < range; ++i) {
-                if (arguments.get(i).getType() == f.getArguments().get(i).getType()) {
-                    switch (arguments.get(i).getType()) {
-                        case TVARIABLE:
-                            if ((((TVariable) arguments.get(i).getObject(mind)).getIndex() - ((Rule) left).getVarIndex())
-                                    != (((TVariable) f.getArguments().get(i).getObject(mind)).getIndex() - ((Rule) rule).getVarIndex())) {
-                                return false;
-                            }
-                            break;
-                        case TERM:
-                            if (arguments.get(i).getValue(mind).getId() != f.getArguments().get(i).getValue(mind).getId()) {
-                                return false;
-                            }
-                            break;
-                        case FUNCTION:
-                            if (!((Function) arguments.get(i).getObject(mind))
-                                    .equalsToStruct(((Function) f.getArguments().get(i).getObject(mind)), left, rule)) {
-                                return false;
-                            }
-                            break;
-                    }
-                } else {
-                    return false;
-                }
-            }
-            return true;
-        } else {
-            return false;
-        }
     }
 
     @Override

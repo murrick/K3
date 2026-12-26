@@ -28,6 +28,7 @@ package org.kanger.factory;
 import org.kanger.GeneratedCVarMaterializer;
 import org.kanger.Mind;
 import org.kanger.SemanticEffectTelemetry;
+import org.kanger.internal.StructuralIdentity;
 import org.kanger.User;
 import org.kanger.enums.QueryPass;
 import org.kanger.interfaces.IFactory;
@@ -62,7 +63,7 @@ import java.util.Stack;
 /**
  * Канонический реестр Rule и транзакционный overlay одного {@link Mind}.
  * Фабрика связывает persistent/canonical Rule lifecycle, child transaction
- * visibility, generated-to-primary promotion и производные ID-only индексы,
+ * visibility, transactional status и производные ID-only индексы,
  * но не заменяет semantic unification в Linker.
  *
  * <p><strong>Каноническое владение и lifetime.</strong> Объекты {@link Rule}
@@ -71,7 +72,7 @@ import java.util.Stack;
  * {@link #transaction(RuleFactory)} строит overlay над parent cache, фиксирует
  * parent {@code top} как sequencing boundary и не наследует storage connection.
  * {@link #get(long)} всегда начинает с canonical raw lookup и только затем может
- * вернуть transaction-local effective promotion view.</p>
+ * вернуть transaction-local effective inference view.</p>
  *
  * <p><strong>Identity и lookup.</strong> {@link #register(IRule)} выделяет Rule
  * ID, привязывает Rule к текущему Mind generation и сохраняет текущий variable
@@ -99,7 +100,7 @@ import java.util.Stack;
  * semantic проверки.</p>
  *
  * <p><strong>Lock-order invariant.</strong> {@code metadataLock} защищает
- * согласованность layered indexes и promotion state. Внутренний candidate lock
+ * согласованность layered indexes. Внутренний candidate lock
  * защищает только coherent ID snapshots, journals и memo publication. Rule
  * hydration, deletion checks, TValue resolution и Mind-dependent semantic
  * effects выполняются вне candidate lock; иначе возник бы цикл
@@ -107,28 +108,23 @@ import java.util.Stack;
  * общую thread-safety mutable Rule graph: lifecycle reservation и composite
  * transaction ordering остаются обязанностью {@link Mind}.</p>
  *
- * <p><strong>Generated-to-primary promotion.</strong> При insert semantics уже
- * существующий generated Rule может стать independent primary Rule без
- * немедленной мутации parent-visible raw object. {@code primaryPromotions}
- * хранит ID намерения, а effective view создаёт transaction-local projection с
- * тем же ID, tree и semantic references, но без generated/query/second/cause
- * состояния. Child typed commit передаёт promotion intent parent factory. Только
- * root {@link #pack()} материализует promotion в raw Rule, после чего
- * {@link #update()} обновляет уже persisted record. Projection не является новой
- * canonical Rule и не получает отдельный ID.</p>
+ * <p><strong>Transactional Rule metadata.</strong> Status and inference
+ * metadata share the same copy-on-write Rule view. Lookup inherits the nearest
+ * view, child commit moves it to the parent, and root pack writes the effective
+ * state into the canonical record with its existing ID and storage layout.</p>
  *
  * <p><strong>Два commit-протокола.</strong> {@link #commit(RuleFactory)} — typed
  * child-to-parent publication: он устраняет structural duplicates, переносит
- * child-owned Rules в parent Mind, объединяет ID indexes и promotion intent и
+ * child-owned Rules в parent Mind, объединяет ID indexes и Rule views и
  * публикует surviving action. No-argument {@link #commit()} завершает только
  * верхний nested checkpoint текущей фабрики. Эти операции не взаимозаменяемы.</p>
  *
  * <p><strong>Nested checkpoint.</strong> {@link #mark()} открывает согласованный
  * frame для Escalera cache, domain/term index snapshots, candidate journals,
- * promotion set и Linker continuation {@code action}. {@link #commit()}
+ * Rule views и Linker continuation {@code action}. {@link #commit()}
  * отбрасывает saved frame, сохраняя текущую effective state. {@link #release()}
  * восстанавливает все компоненты как одну pre-mark view. Поэтому Rule, его
- * acceleration IDs, promotion visibility и continuation signal не могут
+ * acceleration IDs, status visibility и continuation signal не могут
  * переживать rollback по отдельности.</p>
  *
  * <p><strong>Action semantics.</strong> {@code action=true} означает surviving
@@ -139,12 +135,12 @@ import java.util.Stack;
  * отдельного journal.</p>
  *
  * <p><strong>Persistence и cleanup.</strong> Root cache miss может materialize
- * Rule из {@link IBase}. {@link #pack()} сначала материализует root promotions,
+ * Rule из {@link IBase}. {@link #pack()} сначала материализует root Rule views,
  * затем физически удаляет Rules, остающиеся logically deleted, одновременно
  * очищая их derived metadata. {@link #update()} передаёт cache changes storage и
- * отдельно обновляет records, изменённые promotion materialization. Child
+ * отдельно обновляет records, изменённые материализацией Rule views. Child
  * factory не владеет storage connection. {@link #clear()} уничтожает cache
- * generation anchors, все metadata/promotion/action journals и заново строит
+ * generation anchors, все metadata/action journals и заново строит
  * правильный root либо child transaction.</p>
  *
  * <p><strong>Ordering boundary.</strong> Порядок обхода Rule IDs не является
@@ -154,7 +150,7 @@ import java.util.Stack;
  * являются заменой этого execution invariant.</p>
  *
  * <p><strong>Обязательства вызывающего кода.</strong> Rule следует получать
- * через фабрику актуального Mind, не удерживать promotion projection как durable
+ * через фабрику актуального Mind, не удерживать Rule view как durable
  * object, не считать ID index semantic authority, не гидратировать Rule под
  * candidate metadata lock, не смешивать typed commit с checkpoint completion и
  * не вызывать root persistence operations из child transaction.</p>
@@ -227,13 +223,6 @@ public class RuleFactory implements IFactory<IRule> {
     private boolean domainIndexInitialized = false;
     private final RuleCandidateIndex candidateIndex = new RuleCandidateIndex();
 
-    /**
-     * Transaction-local overrides that make an already canonical generated
-     * rule an independent primary rule without mutating the visible parent.
-     */
-    private final Set<Long> primaryPromotions = new HashSet<>();
-    private final Map<Long, Rule> promotionViews = new HashMap<>();
-    private final Stack<Set<Long>> promotionStack = new Stack<>();
     // Retain the changed instances: storage reads may hydrate a fresh Rule per lookup.
     private final Map<Long, Rule> appliedRuleUpdates = new HashMap<>();
 
@@ -265,9 +254,6 @@ public class RuleFactory implements IFactory<IRule> {
             termIndexStack.clear();
             domainIndexInitialized = base != null;
 
-            primaryPromotions.clear();
-            promotionViews.clear();
-            promotionStack.clear();
             appliedRuleUpdates.clear();
             candidateIndex.clear();
         }
@@ -337,7 +323,7 @@ public class RuleFactory implements IFactory<IRule> {
                 indexRuleLocked(rule);
                 candidateIndex.indexRule(rule);
             }
-            // Publish readiness only after all three correlated indexes are complete.
+            // Publish readiness only after all correlated indexes are complete.
             domainIndexInitialized = true;
         }
     }
@@ -530,12 +516,6 @@ public class RuleFactory implements IFactory<IRule> {
         return false;
     }
 
-    private Set<Long> promotionSnapshot() {
-        synchronized (metadataLock) {
-            return new HashSet<>(primaryPromotions);
-        }
-    }
-
     public Set<Long> commit(RuleFactory base) throws Exception {
         Set<Long> list = new HashSet<>();
         if (base.cache.getRoot() != null) {
@@ -545,7 +525,7 @@ public class RuleFactory implements IFactory<IRule> {
                     IRule existing = find((IRule) candidate);
                     if (existing != null && existing.getId() != s.getId()) {
                         if (isGenerated(existing) && !base.isGenerated((IRule) candidate)) {
-                            promotePrimary(existing);
+                            setGenerated(existing, false);
                         }
                         candidate.setDeleted(true, base.mind);
                     } else {
@@ -555,15 +535,6 @@ public class RuleFactory implements IFactory<IRule> {
                     break;
                 }
             }
-        }
-
-        Set<Long> childPromotions = base.promotionSnapshot();
-        if (!childPromotions.isEmpty()) {
-            synchronized (metadataLock) {
-                primaryPromotions.addAll(childPromotions);
-                promotionViews.clear();
-            }
-            action = true;
         }
 
         if (top == null) {
@@ -625,9 +596,13 @@ public class RuleFactory implements IFactory<IRule> {
         if (existing != null) {
             if (existing.getId() != r.getId()) {
                 ((Rule) r).setDeleted(true, mind);
-                if (primary && isGenerated(existing)) {
-                    existing = promotePrimary(existing);
+                boolean restored = existing.isDeleted(mind);
+                boolean promoted = primary && isGenerated(existing);
+                if (promoted) existing = setGenerated(existing, false);
+                else if (restored && !primary && r.isGenerated() && !r.isQuery()) {
+                    existing = setGenerated(existing, true);
                 }
+                ((Rule) r).setSecond(!restored && !promoted);
             }
             if (existing.isDeleted(mind)) {
                 ((Rule) existing).setDeleted(false, mind);
@@ -689,91 +664,60 @@ public class RuleFactory implements IFactory<IRule> {
         return effectiveView(getRaw(id));
     }
 
-    private boolean containsPromotion(long id) {
-        synchronized (metadataLock) {
-            return primaryPromotions.contains(id);
-        }
-    }
-
-    private Rule effectiveView(Rule rule) throws Exception {
-        if (rule != null && !isPromoted(rule.getId())) {
-            for (IMind current = mind; current != null; current = current.getNext()) {
-                Rule view = ((RuleFactory) current.getRules()).inferenceViews.get(rule.getId());
-                if (view != null) return view;
-            }
-        }
-        if (rule == null || !isPromoted(rule.getId())) {
-            return rule;
-        }
-        synchronized (metadataLock) {
-            Rule view = promotionViews.get(rule.getId());
-            if (view == null) {
-                view = new Rule(mind);
-                view.setId(rule.getId());
-                view.setMindId(mind.getId());
-                if (rule.getOriginId() != -1) {
-                    view.setOrigin(mind.getTerms().get(rule.getOriginId()));
-                }
-                view.setVarIndex(rule.getVarIndex());
-                view.setQuery(false);
-                view.setGenerated(false);
-                if (rule.isStored()) {
-                    view.setStored(mind);
-                }
-                view.setSubstitutable(rule.isSubstitutable());
-                view.setAbstractive(rule.isAbstractive());
-                view.setSecond(false);
-                view.getTree().clear();
-                for (List<Domain> branch : rule.getTree()) {
-                    view.getTree().add(new ArrayList<>(branch));
-                }
-                view.getSolves().addAll(rule.getSolves());
-                view.getPredicates().addAll(rule.getPredicates());
-                view.getTerms().addAll(rule.getTerms());
-                promotionViews.put(rule.getId(), view);
-            } else {
-                view.setMind(mind);
-            }
-            return view;
-        }
-    }
-
-    private boolean isPromoted(long id) {
+    private Rule inferenceView(long id) {
         for (IMind current = mind; current != null; current = current.getNext()) {
-            RuleFactory factory = (RuleFactory) current.getRules();
-            if (factory.containsPromotion(id)) {
-                return true;
-            }
+            Rule view = ((RuleFactory) current.getRules()).inferenceViews.get(id);
+            if (view != null) return view;
         }
-        return false;
+        return null;
     }
 
-    public boolean isPromotedHere(IRule rule) {
-        return rule != null && containsPromotion(rule.getId());
+    private Rule effectiveView(Rule rule) {
+        if (rule == null) return null;
+        Rule view = inferenceView(rule.getId());
+        return view == null ? rule : view;
     }
 
     public boolean isGenerated(IRule rule) {
-        return rule != null && !isPromoted(rule.getId()) && ((Rule) rule).isGenerated();
+        if (rule == null) return false;
+        Rule view = inferenceView(rule.getId());
+        if (view != null) return view.isGenerated();
+        if (rule instanceof Rule) {
+            Rule supplied = (Rule) rule;
+            // A detached view from a sibling is not authoritative here.
+            if (supplied.getMind() != null && supplied.getMind().getId() != supplied.getMindId()) {
+                try {
+                    Rule raw = getRaw(rule.getId());
+                    if (raw != null) return raw.isGenerated();
+                } catch (Exception failure) {
+                    throw new IllegalStateException("Cannot resolve Rule status " + rule.getId(), failure);
+                }
+            }
+        }
+        return rule.isGenerated();
     }
 
-    private IRule promotePrimary(IRule rule) throws Exception {
-        if (rule != null && isGenerated(rule)) {
-            synchronized (metadataLock) {
-                primaryPromotions.add(rule.getId());
-                promotionViews.remove(rule.getId());
-            }
-            action = true;
+    /** Whether this layer changes the inherited assertion status of an existing Rule. */
+    public boolean hasLocalStatusChange(IRule rule) throws Exception {
+        if (parentIndex == null || !inferenceViews.containsKey(rule.getId())) return false;
+        Rule inherited = parentIndex.get(rule.getId());
+        return inherited != null && inherited.isGenerated() != isGenerated(rule);
+    }
+
+    private Rule setGenerated(IRule rule, boolean generated) throws Exception {
+        Rule view = get(rule.getId()).copyInferenceView(mind, generated);
+        inferenceViews.put(rule.getId(), view);
+        for (RuleFactory layer = this; layer != null; layer = layer.parentIndex) {
+            layer.candidateIndex.clearBatchSummaries();
         }
-        return get(rule.getId());
+        action = true;
+        return view;
     }
 
     public void clear() throws Exception {
         inferenceViews.clear();
         inferenceViewStack.clear();
         synchronized (metadataLock) {
-            primaryPromotions.clear();
-            promotionViews.clear();
-            promotionStack.clear();
             appliedRuleUpdates.clear();
             actionStack.clear();
         }
@@ -792,7 +736,6 @@ public class RuleFactory implements IFactory<IRule> {
         synchronized (metadataLock) {
             domainIndexStack.push(copyDomainIndexLocked());
             termIndexStack.push(copyTermIndexLocked());
-            promotionStack.push(new HashSet<>(primaryPromotions));
             candidateIndex.mark();
             actionStack.push(action);
         }
@@ -807,9 +750,6 @@ public class RuleFactory implements IFactory<IRule> {
             }
             if (!termIndexStack.isEmpty()) {
                 termIndexStack.pop();
-            }
-            if (!promotionStack.isEmpty()) {
-                promotionStack.pop();
             }
             candidateIndex.commit();
             if (!actionStack.isEmpty()) {
@@ -835,11 +775,6 @@ public class RuleFactory implements IFactory<IRule> {
                 localTermIndex.putAll(termIndexStack.pop());
                 domainIndexInitialized = true;
             }
-            if (!promotionStack.isEmpty()) {
-                primaryPromotions.clear();
-                primaryPromotions.addAll(promotionStack.pop());
-                promotionViews.clear();
-            }
             candidateIndex.release();
             if (!actionStack.isEmpty()) {
                 action = actionStack.pop();
@@ -857,10 +792,12 @@ public class RuleFactory implements IFactory<IRule> {
             rule = GeneratedCVarMaterializer.findAlphaEquivalent(this, domain, mind);
         }
         if (rule != null) {
-            if (mind.getQueryPass() == QueryPass.INSERT && isGenerated(rule)) {
-                rule = promotePrimary(rule);
-            }
+            boolean inserting = mind.getQueryPass() == QueryPass.INSERT;
+            if (inserting && isGenerated(rule)) rule = setGenerated(rule, false);
             if (rule.isDeleted(mind)) {
+                if (!inserting && !domain.isQuery(mind)) {
+                    rule = setGenerated(rule, true);
+                }
                 ((Rule) rule).setDeleted(false, mind);
                 action = true;
             }
@@ -939,7 +876,7 @@ public class RuleFactory implements IFactory<IRule> {
             IRule one = get(id);
             if (((Rule) one).equalsTo(domain)) {
                 if (shouldPromoteInsertResult(domain, one)) {
-                    one = promotePrimary(one);
+                    one = setGenerated(one, false);
                 }
                 return one;
             }
@@ -948,17 +885,31 @@ public class RuleFactory implements IFactory<IRule> {
     }
 
     public IRule find(IRule rule) throws Exception {
+        Rule candidate = (Rule) rule;
+        LinkedHashSet<Long> candidates = new LinkedHashSet<>();
+        for (long id : Escalera.findCandidates(cache, candidate.getIndexHash())) candidates.add(id);
+        boolean structural = RuleCandidateIndex.needsStructuralIndex(candidate);
+        Object key = structural ? StructuralIdentity.registration(candidate) : null;
+        if (structural) collectStructureIds(key.hashCode(), candidates);
         IRule self = null;
-        for (long id : Escalera.findCandidates(cache, ((Rule) rule).getHash())) {
+        for (long id : candidates) {
             IRule one = get(id);
-            if (((Rule) one).equalsTo(rule)) {
-                if (one.getId() != rule.getId()) {
-                    return one;
-                }
+            if (one == null) continue;
+            if (one.getId() == candidate.getId()) {
                 self = one;
+            } else {
+                if (key == null) key = StructuralIdentity.registration(candidate);
+                Object other = StructuralIdentity.registration((Rule) one);
+                if (key.equals(other)) return one;
             }
         }
         return self;
+    }
+
+    private void collectStructureIds(int hash, LinkedHashSet<Long> result) throws Exception {
+        if (parentIndex != null) parentIndex.collectStructureIds(hash, result);
+        ensureDomainIndex();
+        candidateIndex.collectStructures(hash, result);
     }
 
     public IRule find(Hypothesis h) throws Exception {
@@ -1001,53 +952,27 @@ public class RuleFactory implements IFactory<IRule> {
         };
     }
 
-    private void applyPromotions() throws Exception {
-        if (mind.getNext() != null) {
-            return;
-        }
-        Set<Long> promotions;
-        synchronized (metadataLock) {
-            if (primaryPromotions.isEmpty()) {
-                return;
-            }
-            promotions = new HashSet<>(primaryPromotions);
-        }
-        for (long id : promotions) {
-            Rule rule = getRaw(id);
-            if (rule != null) {
-                rule.setGenerated(false);
-                rule.setQuery(false);
-                rule.setSecond(false);
-                rule.getCauses().clear();
-                synchronized (metadataLock) {
-                    appliedRuleUpdates.put(id, rule);
-                }
-            }
-        }
-        synchronized (metadataLock) {
-            primaryPromotions.clear();
-            promotionViews.clear();
-        }
-    }
-
     public void pack() throws Exception {
         if (mind.getNext() == null) {
             for (Map.Entry<Long, Rule> entry : inferenceViews.entrySet()) {
                 Rule raw = getRaw(entry.getKey());
-                if (raw == null || raw.isDeleted(mind) || isPromoted(raw.getId())) continue;
+                if (raw == null || raw.isDeleted(mind)) continue;
                 Rule view = entry.getValue();
                 // Solves are transient and are rebuilt after reopening storage.
-                // Only changed persistent provenance needs a storage update.
-                boolean causesChanged = !raw.getCauses().equals(view.getCauses());
+                // Only changes to persistent metadata require a storage update.
+                boolean persistentChanged = raw.isGenerated() != view.isGenerated()
+                        || raw.isQuery() != view.isQuery() || !raw.getCauses().equals(view.getCauses());
+                raw.setGenerated(view.isGenerated());
+                raw.setQuery(view.isQuery());
+                raw.setSecond(view.isSecond());
                 raw.getCauses().clear();
-                raw.getCauses().addAll(entry.getValue().getCauses());
+                raw.getCauses().addAll(view.getCauses());
                 raw.getSolves().clear();
-                raw.getSolves().addAll(entry.getValue().getSolves());
-                if (causesChanged) appliedRuleUpdates.put(raw.getId(), raw);
+                raw.getSolves().addAll(view.getSolves());
+                if (persistentChanged) appliedRuleUpdates.put(raw.getId(), raw);
             }
             inferenceViews.clear();
         }
-        applyPromotions();
         List<Object> toDelete = new ArrayList<>();
         for (Object o : cache) {
             if (((IUnit) o).isDeleted(mind)) {

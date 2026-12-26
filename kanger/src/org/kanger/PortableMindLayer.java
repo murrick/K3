@@ -191,9 +191,13 @@ final class PortableMindLayer {
         long mindId = child.getId();
 
         Set<String> nativeOwnedRules = new HashSet<>();
+        Set<String> demotedRules = new HashSet<>();
         for (IRule candidate : child.getRules()) {
             Rule rule = (Rule) candidate;
-            if (rule.getMindId() == mindId && !rule.isGenerated()) {
+            boolean statusChanged = child.getRules().hasLocalStatusChange(rule);
+            if (rule.isGenerated() && statusChanged) {
+                demotedRules.add(rule.getOrigin());
+            } else if (!rule.isGenerated() && (rule.getMindId() == mindId || statusChanged)) {
                 String origin = rule.getOrigin();
                 nativeOwnedRules.add(origin);
                 state.ruleSources.put(origin, origin);
@@ -203,6 +207,9 @@ final class PortableMindLayer {
         }
 
         applyNativeRuleMarkers(child, state, nativeOwnedRules);
+        state.ruleDeleted.addAll(demotedRules);
+        state.ruleRestored.removeAll(demotedRules);
+        for (String origin : demotedRules) state.ruleSources.remove(origin);
 
         Set<String> nativeUdfSources = new HashSet<>();
         for (IOperation candidate : child.getLibrary()) {

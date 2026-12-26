@@ -5,6 +5,8 @@
  */
 package org.kanger;
 import org.kanger.enums.ArgumentType;
+import org.kanger.enums.QueryPass;
+import org.kanger.internal.CompiledCVarScope;
 import java.util.List;
 
 import org.kanger.factory.RuleFactory;
@@ -74,7 +76,7 @@ public final class GeneratedCVarMaterializer {
                                                         Domain sourceDomain,
                                                         Mind mind,
                                                         Rule owner) throws Exception {
-        if (!mind.qualifiesAssertions()
+        if ((!mind.qualifiesAssertions() && !qualifiesPrimaryWitnesses(sourceDomain, mind))
                 || sourceDomain.isQuery(mind)
                 || !containsCVariable(sourceDomain, mind)) {
             return source;
@@ -116,7 +118,7 @@ public final class GeneratedCVarMaterializer {
 
     /** A closed primary conjunction has stable witnesses, with no universal dependency. */
     private static Term primaryOrigin(Term term, Mind mind) throws Exception {
-        if (mind.isStorageUsed()) return null;
+        if (!CompiledCVarScope.supported(mind)) return null;
         Set<Long> seen = new HashSet<>();
         for (int depth=0;term.getParent(mind) != null;++depth) {
             if (depth == 8 || !seen.add(term.getId())) return null;
@@ -144,14 +146,24 @@ public final class GeneratedCVarMaterializer {
         return present ? term : null;
     }
 
-    /** Only closed primary witnesses: no fresh existential dependency is introduced. */
-    static boolean hasOnlyPrimaryWitnesses(Domain domain, Mind mind) throws Exception {
-        if (domain.getRange() == 0) return false;
+    static boolean qualifiesPrimaryWitnesses(Domain domain, Mind mind) throws Exception {
+        QueryPass pass = mind.getQueryPass();
+        return (pass == QueryPass.ACCEPT || pass == QueryPass.CHECK)
+                && hasClosedPrimaryWitnesses(domain, mind);
+    }
+
+    /** At least one primary root, with no transient or dependent abstract argument. */
+    private static boolean hasClosedPrimaryWitnesses(Domain domain, Mind mind) throws Exception {
+        boolean found = false;
         for (IArgument argument : domain.getArguments()) {
             ITerm value = argument.getValue(mind);
-            if (!(value instanceof Term) || !value.isCVariable() || primaryOrigin((Term) value, mind) == null) return false;
+            if (value == null) return false;
+            if (value.isCVariable()) {
+                if (primaryOrigin((Term) value, mind) == null) return false;
+                found = true;
+            }
         }
-        return true;
+        return found;
     }
 
     private static boolean containsCVariable(Domain domain, Mind mind) throws Exception {
