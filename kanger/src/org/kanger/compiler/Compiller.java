@@ -134,13 +134,14 @@ public class Compiller {
         construct((Rule) r, ((Rule) r).getTree().get(0), root, antc, new HashMap<String, Argument>(),
                 new ArrayList<TVariable>(), new java.util.IdentityHashMap<Leaf, Argument>(), externals);
 
+        Rule submitted = (Rule) r;
         long id = r.getId();
         r = mind.getRules().add(r, !query);
 
         if (r.getId() == id) {
             ((Rule) r).setQuery(query);
             mind.getRules().expand((Rule) r);
-        } else if (mind.getRules().isPromotedHere(r) || r.isRestored(mind)) {
+        } else if (!submitted.isSecond() || r.isRestored(mind)) {
             if (r.isRestored(mind)) {
                 // Rebind restored domains and register variable terminals in this
                 // transaction just as for a newly compiled declaration.

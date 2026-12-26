@@ -101,6 +101,16 @@ public class Rule implements IUnit<IRule>, IRule {
         return copy;
     }
 
+    /** Change status on a detached transaction view without changing canonical ownership. */
+    public Rule copyInferenceView(Mind context, boolean generated) throws Exception {
+        Rule copy = copyInferenceView(context);
+        copy.generated = generated;
+        copy.query = false;
+        copy.second = false;
+        copy.causes.clear();
+        return copy;
+    }
+
     public ByteBuffer pack() {
         ByteBuffer packet = new ByteBuffer()
                 .putLong(id)

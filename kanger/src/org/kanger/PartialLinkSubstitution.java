@@ -234,7 +234,7 @@ final class PartialLinkSubstitution {
             left.add(a);
             right.add(b);
         }
-        return source.isGenerated() && !typedDonor ? null : new Match(source, left, right, typedDonor);
+        return mind.getRules().isGenerated(source) && !typedDonor ? null : new Match(source, left, right, typedDonor);
     }
 
     static Object operand(Mind mind, IArgument argument, long occurrence) throws Exception {

@@ -1521,7 +1521,7 @@ public class Mind implements IMind {
         List<IRule> productions = new ArrayList<>();
         for (IRule pr : getRules()) {
             if (pr.getId() > r.getId()) {
-                if (pr.isGenerated() && !pr.isDeleted(this)) {
+                if (rules.isGenerated(pr) && !pr.isDeleted(this)) {
                     productions.add(pr);
                 }
             } else {
@@ -1749,7 +1749,7 @@ public class Mind implements IMind {
             m.checksScopedWitnesses = scopedWitnesses;
             boolean found = false;
             for (IRule rx : m.getRules()) {
-                if (pass == QueryPass.CHECK && rx.isGenerated()) {
+                if (pass == QueryPass.CHECK && m.rules.isGenerated(rx)) {
                     if (logging) {
                         m.getLog().add(LogMode.STORAGE,
                                 "Delete produced rule: " + String.format("%03d: %s", rx.getId(), rx));
@@ -1765,7 +1765,7 @@ public class Mind implements IMind {
             if (pass == QueryPass.CHECK) {
                 List<Rule> primaries = new ArrayList<>();
                 for (IRule rule : m.getRules()) {
-                    if (!rule.isGenerated() && !rule.isQuery() && !rule.isDeleted(m)) {
+                    if (!m.rules.isGenerated(rule) && !rule.isQuery() && !rule.isDeleted(m)) {
                         primaries.add((Rule) rule);
                     }
                 }
@@ -2371,7 +2371,7 @@ public class Mind implements IMind {
                 ((Rule) r).setDeleted(true, m);
             }
             for (IRule r : m.getRules()) {
-                if (r.isGenerated() && !r.isDeleted(m)) {
+                if (m.rules.isGenerated(r) && !r.isDeleted(m)) {
                     set.add(r);
                     ((Rule) r).setDeleted(true, m);
                 }
@@ -2384,7 +2384,7 @@ public class Mind implements IMind {
             // cannot keep itself alive after its last external donor is removed.
             Set<Long> grounded = new HashSet<>();
             for (IRule candidate : m.getRules()) {
-                if (!candidate.isDeleted(m) && (!candidate.isGenerated()
+                if (!candidate.isDeleted(m) && (!m.rules.isGenerated(candidate)
                         || candidate.getCauses().isEmpty())) grounded.add(candidate.getId());
             }
             boolean changed;
@@ -2410,7 +2410,7 @@ public class Mind implements IMind {
                 }
             } while (changed);
             for (IRule candidate : m.getRules()) {
-                if (candidate.isDeleted(m) || !candidate.isGenerated()) continue;
+                if (candidate.isDeleted(m) || !m.rules.isGenerated(candidate)) continue;
                 if (!grounded.contains(candidate.getId())) {
                     ((Rule) candidate).setDeleted(true, m);
                     set.add(candidate);

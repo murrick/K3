@@ -324,6 +324,16 @@ final class RuleCandidateIndex {
         }
     }
 
+    void clearBatchSummaries() {
+        writeLock.lock();
+        try {
+            batchSummaries.clear();
+            ++version;
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
     void mark() {
         writeLock.lock();
         try {
@@ -479,7 +489,7 @@ final class RuleCandidateIndex {
             return false;
         }
         Rule sourceRule = (Rule) source.getRule();
-        if (!sourceRule.isGenerated() && !candidate.isGenerated()) {
+        if (!mind.getRules().isGenerated(sourceRule) && !mind.getRules().isGenerated(candidate)) {
             return false;
         }
 
@@ -549,7 +559,7 @@ final class RuleCandidateIndex {
                 ? (sourceRule.getMind() == null ? mind : sourceRule.getMind())
                 : null;
         BatchKey batchKey = batchEligible
-                ? new BatchKey(signature, sourceRule.isGenerated())
+                ? new BatchKey(signature, activeMind.getRules().isGenerated(sourceRule))
                 : null;
 
         LinkedHashSet<Long> selected;

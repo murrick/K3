@@ -95,7 +95,7 @@ public final class RuleV1Adapter implements KangerUnitAdapter<Rule> {
                 StructuralValue.ref("dictionary", value.getOriginId()));
         fields.put("varIndex", StructuralValue.int32(value.getVarIndex()));
         fields.put("query", StructuralValue.bool(value.isQuery()));
-        fields.put("generated", StructuralValue.bool(value.isGenerated()));
+        fields.put("generated", StructuralValue.bool(mind.getRules().isGenerated(value)));
         fields.put("stored", StructuralValue.bool(value.isStored()));
         fields.put("substitutable",
                 StructuralValue.bool(value.isSubstitutable()));

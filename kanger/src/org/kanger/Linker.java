@@ -576,7 +576,7 @@ public class Linker {
                         if (((Rule) r).isUsed(mind)) {
                             ruleSet.add(r);
                             addOppositeNatives(ruleSet, r, expanded, false);
-                        } else if (r.isGenerated() && r.getId() > topId) {
+                        } else if (mind.getRules().isGenerated(r) && r.getId() > topId) {
                             ruleSet.add(r);
                             addOppositeNatives(ruleSet, r, expanded, false);
                         }
@@ -825,7 +825,7 @@ public class Linker {
                                             || backward != null && backward.carriesDependency()) continue;
                                 }
                                 long operationId = statistics.incrementUnificationAttempts(
-                                        currentPass == 1, rule.isQuery(), rule.isGenerated());
+                                        currentPass == 1, rule.isQuery(), mind.getRules().isGenerated(rule));
                                 int operationEffects = 0;
                                 TValue[] substMaster = new TValue[master.getRange()];
                                 TValue[] substSlave = new TValue[slave.getRange()];
@@ -1243,7 +1243,7 @@ public class Linker {
         }
         if (!scoped) return;
         for (IRule candidate : rules) {
-            if (candidate.isDeleted(mind) || candidate.isQuery() || candidate.isGenerated()) continue;
+            if (candidate.isDeleted(mind) || candidate.isQuery() || mind.getRules().isGenerated(candidate)) continue;
             for (List<Domain> branch : ((Rule) candidate).getTree()) {
                 if (branch.size() == 1) continue;
                 for (Domain literal : branch) {
@@ -1671,7 +1671,7 @@ public class Linker {
                 if (d.isComplete()) {
 
                     IRule x = d.createStored(mind);
-                    if (assertionFrontier != null && x.isGenerated()) assertionFrontier.add(x);
+                    if (assertionFrontier != null && mind.getRules().isGenerated(x)) assertionFrontier.add(x);
                     Map<List<ITerm>, BranchApplication> byStamp = partialProductions.get(d);
                     BranchApplication application = byStamp == null ? null : byStamp.get(args);
                     if (application != null && logging) {
