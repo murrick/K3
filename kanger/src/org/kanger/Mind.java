@@ -1762,6 +1762,18 @@ public class Mind implements IMind {
                 m.getLog().add(LogMode.STORAGE, "-------------------------------------------");
             }
 
+            if (pass == QueryPass.CHECK) {
+                List<Rule> primaries = new ArrayList<>();
+                for (IRule rule : m.getRules()) {
+                    if (!rule.isGenerated() && !rule.isQuery() && !rule.isDeleted(m)) {
+                        primaries.add((Rule) rule);
+                    }
+                }
+                for (Rule primary : primaries) {
+                    m.getRules().expand(primary);
+                }
+            }
+
             m.link(null, logging);
             boolean collision = m.analyze(null, logging);
             List<ContextQualification.CollisionWitness> witnesses =
