@@ -5,6 +5,8 @@
  */
 package org.kanger;
 import org.kanger.enums.ArgumentType;
+import org.kanger.enums.QueryPass;
+import org.kanger.internal.CompiledCVarScope;
 import java.util.List;
 
 import org.kanger.factory.RuleFactory;
@@ -74,7 +76,7 @@ public final class GeneratedCVarMaterializer {
                                                         Domain sourceDomain,
                                                         Mind mind,
                                                         Rule owner) throws Exception {
-        if (!mind.qualifiesAssertions()
+        if ((!mind.qualifiesAssertions() && !qualifiesPrimaryWitnesses(sourceDomain, mind))
                 || sourceDomain.isQuery(mind)
                 || !containsCVariable(sourceDomain, mind)) {
             return source;
@@ -116,7 +118,7 @@ public final class GeneratedCVarMaterializer {
 
     /** A closed primary conjunction has stable witnesses, with no universal dependency. */
     private static Term primaryOrigin(Term term, Mind mind) throws Exception {
-        if (mind.isStorageUsed()) return null;
+        if (!CompiledCVarScope.supported(mind)) return null;
         Set<Long> seen = new HashSet<>();
         for (int depth=0;term.getParent(mind) != null;++depth) {
             if (depth == 8 || !seen.add(term.getId())) return null;
@@ -142,6 +144,12 @@ public final class GeneratedCVarMaterializer {
             }
         }
         return present ? term : null;
+    }
+
+    static boolean qualifiesPrimaryWitnesses(Domain domain, Mind mind) throws Exception {
+        QueryPass pass = mind.getQueryPass();
+        return (pass == QueryPass.ACCEPT || pass == QueryPass.CHECK)
+                && hasOnlyPrimaryWitnesses(domain, mind);
     }
 
     /** Only closed primary witnesses: no fresh existential dependency is introduced. */

@@ -1524,8 +1524,7 @@ public class Linker {
                                 term = true;
                             }
                         }
-                        boolean skip = !term && abst && !(mind.qualifiesAssertions()
-                                && GeneratedCVarMaterializer.hasOnlyPrimaryWitnesses(d, mind));
+                        boolean skip = !term && abst && !GeneratedCVarMaterializer.qualifiesPrimaryWitnesses(d, mind);
                         if (!skip) {
                             recordBranchCause(d, excluded);
                             result = true;
