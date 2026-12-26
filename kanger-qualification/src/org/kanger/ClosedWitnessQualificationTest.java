@@ -147,7 +147,28 @@ class ClosedWitnessQualificationTest {
         assertEquals(Boolean.TRUE, mind.query("?"));
         IRule rebuilt = only(productions(mind, "!tuple("));
         assertEquals(initial.getId(), rebuilt.getId());
-        assertCause(mind, rebuilt, TUPLE, primary(mind, origin));
+        IRule source = primary(mind, origin);
+        IRule projection = only(productions(mind, "!origin("));
+        assertEquals(arguments(mind, source), arguments(mind, projection));
+        assertEquals(2, rebuilt.getCauses().size());
+        List<Long> expectedDonors = new ArrayList<>(Arrays.asList(source.getId(), projection.getId()));
+        for (ICause cause : rebuilt.getCauses()) {
+            IRule basis = cause.getRule(mind);
+            assertNotNull(basis);
+            assertFalse(basis.isDeleted(mind));
+            assertEquals(TUPLE, basis.getOrigin());
+            IRule donor = only(cause.getDonors(mind));
+            assertNotNull(donor);
+            assertFalse(donor.isDeleted(mind));
+            assertTrue(expectedDonors.remove(Long.valueOf(donor.getId())));
+        }
+        assertTrue(expectedDonors.isEmpty());
+
+        assertEquals(Boolean.TRUE, mind.query("-rule(" + source.getId() + ");"));
+        assertTrue(productions(mind, "!origin(").isEmpty());
+        assertTrue(productions(mind, "!tuple(").isEmpty());
+        assertEquals(Boolean.TRUE, mind.query("?"));
+        assertNull(mind.query("?$x $y tuple(x,x,y);"));
     }
 
     private static void assertIndependentGroups(Mind mind, String basis, int alternatives) throws Exception {
