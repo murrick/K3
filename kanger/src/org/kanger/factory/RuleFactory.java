@@ -861,6 +861,11 @@ public class RuleFactory implements IFactory<IRule> {
                 rule = promotePrimary(rule);
             }
             if (rule.isDeleted(mind)) {
+                if (isGenerated(rule) && !rule.getCauses().isEmpty()) {
+                    // This is the actual materialization target, including an alpha match.
+                    rule = editInference(rule);
+                    rule.getCauses().clear();
+                }
                 ((Rule) rule).setDeleted(false, mind);
                 action = true;
             }

@@ -1315,15 +1315,15 @@ public class Linker {
                         ? concreteExclusionCauses.computeIfAbsent(master, ignored -> new HashSet<>())
                         : causes.computeIfAbsent(r, ignored -> new HashSet<>());
                 if (matches.add(s)) effects |= LinkerStatistics.EFFECT_NEW_CAUSE;
+                Rule donor = (Rule) slave.getRule();
+                if (slave.isComplete() && !donor.isQuery() && PartialLinkSubstitution.isAssertedUnit(donor, slave)) {
+                    exclusionDonors.computeIfAbsent(master, ignored -> new HashMap<>())
+                            .computeIfAbsent(s.getDonor().getArguments(), ignored -> new LinkedHashSet<>())
+                            .add(donor.getId());
+                }
             }
 
             master.setExcluded(slave.getArguments(), mind);
-            Rule donor = (Rule) slave.getRule();
-            if (!donor.isQuery() && PartialLinkSubstitution.isAssertedUnit(donor, slave)) {
-                exclusionDonors.computeIfAbsent(master, ignored -> new HashMap<>())
-                        .computeIfAbsent(slave.getArguments().convertBase(mind), ignored -> new LinkedHashSet<>())
-                        .add(donor.getId());
-            }
             if (!list.isEmpty()) {
                 if (variants == null) {
                     // Enumerate every SET permutation before these tuples constrain rotations.
@@ -1393,11 +1393,11 @@ public class Linker {
         }
         ArgumentsList arguments = head.getArguments().convertBase(mind);
         for (Set<Long> group : groups) {
-            if (!group.isEmpty()) recordLogicalCause(head, arguments, new ArrayList<>(group));
+            if (!group.isEmpty()) recordLogicalCause(head, arguments, group);
         }
     }
 
-    private void recordLogicalCause(Domain head, ArgumentsList arguments, List<Long> donors) throws Exception {
+    private void recordLogicalCause(Domain head, ArgumentsList arguments, Collection<Long> donors) throws Exception {
         if (donors.isEmpty()) return;
         Cause cause = Cause.joint(head.getRuleId(), donors);
         RuleFactory rules = (RuleFactory) mind.getRules();
@@ -1670,8 +1670,6 @@ public class Linker {
                 }
                 if (d.isComplete()) {
 
-                    IRule prior = mind.getRules().find(d);
-                    boolean revived = prior != null && prior.isDeleted(mind);
                     IRule x = d.createStored(mind);
                     if (assertionFrontier != null && x.isGenerated()) assertionFrontier.add(x);
                     Map<List<ITerm>, BranchApplication> byStamp = partialProductions.get(d);
@@ -1695,9 +1693,8 @@ public class Linker {
                         ((Rule) x).getDomain().setCalculated(mind);
                     }
                     Set<ICause> newCauses = d.getCauses(mind);
-                    if (revived || !x.getCauses().containsAll(newCauses)) {
+                    if (!x.getCauses().containsAll(newCauses)) {
                         x = ((RuleFactory) mind.getRules()).editInference(x);
-                        if (revived) x.getCauses().clear();
                         x.getCauses().addAll(newCauses);
                     }
                     if (d.getSolves(mind) != null) {
