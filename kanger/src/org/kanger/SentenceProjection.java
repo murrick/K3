@@ -82,6 +82,11 @@ final class SentenceProjection {
             this.substitutable = substitutable;
             this.abstractive = abstractive;
         }
+
+        /** Presentation label only; never used to reconstruct the sentence. */
+        Assertion withDisplay(String label) {
+            return new Assertion(label, slots, branches, substitutable, abstractive);
+        }
     }
 
     private static final class Binder {
@@ -270,6 +275,25 @@ final class SentenceProjection {
     }
 
     static List<Long> inject(Mind parent, List<Assertion> snapshots) throws Exception {
+        return install(parent, snapshots, true);
+    }
+
+    /**
+     * Assemble primary assertions on a caller-owned disposable input overlay.
+     * Unlike inject, this leaves qualification to a subsequent CHECK on a
+     * child of the overlay. It must not be used to publish unqualified input
+     * into a durable or user-visible Mind. The caller owns overlay discard.
+     */
+    static List<Long> stage(Mind target, List<Assertion> snapshots) throws Exception {
+        require(!target.isStorageUsed(), "in-memory input overlay required");
+        require(target.getNext() != null && target.getTerms() != target.getNext().getTerms()
+                && target.getPredicates() != target.getNext().getPredicates(),
+                "private input overlay required");
+        require(target.pendingTransactionCount() == 0, "quiescent input overlay required");
+        return install(target, snapshots, false);
+    }
+
+    private static List<Long> install(Mind parent, List<Assertion> snapshots, boolean qualify) throws Exception {
         if (snapshots.isEmpty()) return Collections.emptyList();
         require(CompiledCVarScope.supported(parent), "target storage does not support compiled scopes");
         try (TechnicalMindTransaction operation = TechnicalMindTransaction.beginWithoutRollbackResult(parent)) {
@@ -280,9 +304,11 @@ final class SentenceProjection {
             if (work.getRules().size() == size) {
                 operation.rollback();
             } else {
-                work.setQueryPass(QueryPass.ACCEPT);
-                work.link(null, false);
-                require(!work.analyze(null, false), "native qualification collision");
+                if (qualify) {
+                    work.setQueryPass(QueryPass.ACCEPT);
+                    work.link(null, false);
+                    require(!work.analyze(null, false), "native qualification collision");
+                }
                 CanonicalCVarInstance.validateStoredGraph(work);
                 require(operation.commit(), "operation commit");
             }
