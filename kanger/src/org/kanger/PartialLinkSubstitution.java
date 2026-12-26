@@ -165,7 +165,8 @@ final class PartialLinkSubstitution {
         if (value instanceof Witness) return (Witness) value;
         if (!(value instanceof Long)) return null;
         ITerm term = mind.getTerms().get((Long) value);
-        if (!CanonicalCVarInstance.isCarrier(term)) return null;
+        if (!CanonicalCVarInstance.isCarrier(term))
+            return isIndependentDeclaration(term) ? new Witness(term.getId(), java.util.Collections.emptyList()) : null;
         List<?> key = (List<?>) term.getValue();
         return new Witness((Long) key.get(0), new ArrayList<>(key.subList(1, key.size())));
     }
@@ -252,7 +253,8 @@ final class PartialLinkSubstitution {
         if (value instanceof Long) return mind.getTerms().get((Long) value);
         if (!(value instanceof Witness)) return null;
         Witness witness = (Witness) value;
-        if (witness.inputs.isEmpty() || !org.kanger.internal.CompiledCVarScope.supported(mind)) return null;
+        if (witness.inputs.isEmpty()) return mind.getTerms().get(witness.declaration);
+        if (!org.kanger.internal.CompiledCVarScope.supported(mind)) return null;
         List<Long> inputs = new ArrayList<>();
         for (Object input : witness.inputs) {
             Object bound = resolve(input);
@@ -264,12 +266,22 @@ final class PartialLinkSubstitution {
         return new CanonicalCVarInstance(witness.declaration, inputs);
     }
 
+    private boolean isIndependentDeclaration(ITerm term) throws Exception {
+        if (!(term instanceof Term) || !term.isCVariable()) return false;
+        Term declaration = (Term) term;
+        if (declaration.getParent(mind) != null) return false;
+        List<TVariable> scope = org.kanger.internal.CompiledCVarScope.read(declaration, mind);
+        return scope != null && scope.isEmpty();
+    }
+
     boolean useRotation(Mind mind, Domain literal) throws Exception {
         for (IArgument argument : literal.getArguments()) {
             if (argument.getType() != ArgumentType.TVARIABLE) continue;
             ITerm value = argument.getValue(mind);
-            if (value != null && (value.isCVariable() && !CanonicalCVarInstance.isCarrier(value)
-                    || !bind(operand(mind, argument, -1), value.getId()))) return false;
+            if (value == null) continue;
+            if (value.isCVariable() && !CanonicalCVarInstance.isCarrier(value)
+                    && !isIndependentDeclaration(value)) return false;
+            if (!bind(operand(mind, argument, -1), value.getId())) return false;
         }
         return true;
     }

@@ -2951,6 +2951,27 @@ public class KangerTest {
         witnessQuery("?$x rel(1,x) && rel(2,x);", null);
     }
 
+    public void set_quantified_witness_mixed_product() throws Exception {
+        String donor = "!$u @a $v @b $w rel(u,a,v,b,w);";
+        witnessAssertion(donor
+                + " !@x @y @z rel(x,1,y,10,z)->p(x,x,y,z);", true);
+        String query = "?$x $y $z p(x,x,y,z);";
+        witnessQuery(query, true);
+        witnessQuery("?", true);
+        witnessQuery("?", true);
+        witnessQuery(query, true);
+        Long donorId = null;
+        for (IRule rule : mind.getRules()) {
+            if (!rule.isDeleted(mind) && donor.equals(rule.getOrigin())) {
+                donorId = rule.getId();
+                break;
+            }
+        }
+        if (donorId == null) fail("Missing primary donor: " + donor);
+        witnessQuery("-rule(" + donorId + ");", true);
+        witnessQuery(query, null);
+    }
+
     public void set_quantified_witness_missed_collision() throws Exception {
         witnessCollision("!@a @u ~(rel(a,u,1) && rel(a,u,2));", false);
     }
