@@ -638,6 +638,18 @@ public class User implements IUser {
         storage.clear();
         storage.putAll(acquiredStorage);
 
+        // Validate through a private root before attaching factories to the live Mind.
+        // On rejection the current root and its offline state are still usable.
+        if (data instanceof org.kanger.interfaces.internal.ICVarInstanceStorage) {
+            try {
+                CanonicalCVarInstance.validateStoredGraph(new Mind(this));
+            } catch (Exception failure) {
+                try { data.close(); } catch (Exception closeError) { failure.addSuppressed(closeError); }
+                storage.clear();
+                throw failure;
+            }
+        }
+
         ((DictionaryFactory) mind.getTerms()).transaction(null);
         mind.getDomains().transaction(null);
         mind.getFunctions().transaction(null);
@@ -649,15 +661,6 @@ public class User implements IUser {
         mind.getTVars().transaction(null);
         ((LibraryFactory) mind.getLibrary()).transaction(null);
 
-        if (data instanceof org.kanger.interfaces.internal.ICVarInstanceStorage) {
-            try {
-                CanonicalCVarInstance.validateStoredGraph(mind);
-            } catch (Exception failure) {
-                try { data.close(); } catch (Exception closeError) { failure.addSuppressed(closeError); }
-                storage.clear();
-                throw failure;
-            }
-        }
 
         return mind;
     }

@@ -1,0 +1,36 @@
+name: KANGER Core 3.7.1 release qualification
+
+on:
+  pull_request:
+    branches: [maintenance/3.7.1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone-core:
+    name: Core clean verify and distribution smoke (Java ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['8', '21']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - run: mvn --batch-mode --no-transfer-progress clean verify
+      - run: scripts/package-core-release.sh
+      - run: scripts/smoke-core-release.sh target/core-release/kanger-core-3.7.1.zip
+      - uses: actions/upload-artifact@v4
+        if: matrix.java == '21'
+        with:
+          name: kanger-core-3.7.1-candidate
+          path: target/core-release/
+          if-no-files-found: error

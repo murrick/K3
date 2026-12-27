@@ -6,7 +6,7 @@
 
     <groupId>org.kanger</groupId>
     <artifactId>kanger3-baseline</artifactId>
-    <version>3.3-SNAPSHOT</version>
+    <version>3.7.1</version>
     <packaging>jar</packaging>
 
     <name>KANGER III reproducible baseline</name>
@@ -127,7 +127,7 @@
 
                                 <mkdir dir="${project.build.directory}/generated-resources/kanger/org/kanger"/>
                                 <echo file="${project.build.directory}/generated-resources/kanger/org/kanger/build.properties"
-                                      message="branch=${kanger.build.branch}&#10;date=${kanger.build.time}&#10;"/>
+                                      message="branch=${kanger.build.branch}&#10;source.branch=${kanger.build.branch}&#10;date=${kanger.build.time}&#10;"/>
                                 <echo message="KANGER Maven build branch: ${kanger.build.branch}"/>
                             </target>
                         </configuration>
@@ -251,6 +251,48 @@
                                 <argument>-cp</argument>
                                 <classpath/>
                                 <argument>org.kanger.KangerActualDonorRunner</argument>
+                            </arguments>
+                            <classpathScope>test</classpathScope>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>kanger-scoped-storage-recovery</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <arguments>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>org.kanger.KangerScopedStorageRecoveryRunner</argument>
+                            </arguments>
+                            <classpathScope>test</classpathScope>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>kanger-cvar-rule-scope</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <arguments>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>org.kanger.KangerCVarRuleScopeSafetyRunner</argument>
+                            </arguments>
+                            <classpathScope>test</classpathScope>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>kanger-rule-binding-identity</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <arguments>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>org.kanger.KangerRuleBindingIdentityRunner</argument>
                             </arguments>
                             <classpathScope>test</classpathScope>
                         </configuration>

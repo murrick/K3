@@ -66,8 +66,9 @@ jobs:
           test -f kanger-qualification/src/org/kanger/KangerCheckCompletenessRunner.java
           test -f kanger-qualification/src/org/kanger/KangerScopedCVarRunner.java
           test -f kanger-qualification/src/org/kanger/KangerActualDonorRunner.java
+          test -f kanger-qualification/src/org/kanger/KangerScopedStorageRecoveryRunner.java
           count="$(find kanger-qualification/src -type f -name '*Runner.java' | wc -l | tr -d ' ')"
-          test "$count" -eq 53
+          test "$count" -eq 54
           mvn --batch-mode --no-transfer-progress -DskipTests test-compile
           java -cp "target/test-classes:target/classes:lib/*:kanger-server/lib/*" \
             org.kanger.KangerParserTerminalDelimiterSafetyRunner

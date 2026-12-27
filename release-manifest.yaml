@@ -1,84 +1,36 @@
 schema_version: 3
-updated: "2026-08-20"
-
 repository:
   release_candidate:
-    artifact: "3.7.0"
-    integration_branch: "develop/3.7.0"
-    qualified_product_head: "5430e1faf939e54959aa5986cff290457102d241"
-    closure_branch: "releaseprep/3.7.0-closure"
-    intended_release_branch: "release/3.7.0"
-    qualification: "FINAL_CLOSURE_QUALIFICATION_REQUIRED"
-    acceptance: "AUTHORIZED_PENDING_FINAL_CLOSURE_QUALIFICATION"
-    test_isolation_pull_request: 114
-    test_isolation_head: "5430e1faf939e54959aa5986cff290457102d241"
-  latest_accepted_release:
-    artifact: "3.5.1"
-    branch: "release/3.5.1"
-    commit: "35166d91d8082ec267d892d4451504bcb9890330"
-  historical_candidate:
-    artifact: "3.5.2"
-    status: "HISTORICAL_NOT_ACCEPTED_AS_RELEASE"
-    closure_document: "3.5.2-closure.md"
-    note: "Detailed 3.5.2 stage and operations evidence remains preserved in repository history and closure documents."
-
+    artifact: "3.7.1"
+    integration_pull_request: 183
+    integration_branch: "maintenance/3.7.1"
+    baseline_release: "release/3.7.0"
+    baseline_commit: "f4241a4670c7d758da41c61247deb3e4815a7c0a"
+    candidate_parent: "ab15ea566eaf99f555435c42b3ee2adc8290bb32"
+    acceptance: "PENDING_ARCHITECTURAL_APPROVAL"
 product:
   core:
-    release_version: "3.7.0"
+    release_version: "3.7.1"
     compatibility_version: "3.3"
   api:
     version: "1"
   server:
     version: "server-0.18"
-  browser_ui:
-    inventory_count: 23
-    immutable_javascript_mode_blob: "047395622eb2501dea6fbb9e6be2389e02bf2c77"
-
+storage:
+  dumb:
+    format: "0x0104"
+    experimental_predecessor_format: "0x0103"
+    migration: "unsupported"
+distribution:
+  archive: "kanger-core-3.7.1.zip"
+  entrypoint: "java -jar kanger-core-3.7.1.jar -S"
+  sha_manifest: "SHA256SUMS"
+  source_commit_file: "SOURCE_COMMIT"
 qualification:
-  qualified_product_head:
-    commit: "5430e1faf939e54959aa5986cff290457102d241"
-    kanger_ci:
-      run: 32359928122
-      result: "PASS"
-    qualification_isolation:
-      run: 32359928145
-      result: "PASS"
-    dumb_reliability:
-      run: 32359928204
-      result: "PASS"
-    architectural_javadoc:
-      run: 32359928137
-      result: "PASS"
-    known_legacy_oracles:
-      - workflow: "KANGER III 3.4.1 semantic planning"
-        run: 32359928236
-        result: "EXPECTED_LEGACY_FAILURE"
-      - workflow: "KANGER III 3.4.3 storage optimization"
-        run: 32359928195
-        result: "EXPECTED_LEGACY_FAILURE"
-  final_closure_head:
-    result: "PENDING"
-    requirement: "The release-prep tip must pass current repository qualification, including KANGER Server Java 8/21, before release/3.7.0 is created."
-
-accepted_release_scope:
-  - "transaction/U-stack and storage lifecycle convergence"
-  - "canonical command processing and Console/Browser command-surface convergence"
-  - "Browser/Server session, containment, presentation and Editor stabilization"
-  - "completed hypothesis optimization with TRUE-or-FALSE determinacy semantics"
-  - "assertion-ready hypothesis/WHEN presentation"
-  - "isolated interactive visual-test runtime with disposable User/Mind and optional private DUMB DB"
-
-known_non_blocking_debt:
-  - "completed hypothesis optimization performance in the largest visible set remains approximately 10-12 seconds; semantics are accepted"
-  - "canonical typed diagnostic boundary and storage-rebase presentation are deferred"
-  - "runtime/system read-only status telemetry is post-3.7.0 work"
-  - ".k transport/import-export lifecycle improvements are post-3.7.0 work"
-
+  local: "mvn clean verify"
+  runtime: "scripts/smoke-core-release.sh"
+  ci: "GitHub Actions checks attached to PR #183"
 release_boundary:
-  explicit_release_acceptance_authorized: true
-  immutable_release_branch_target: "release/3.7.0"
-  create_release_branch_only_after_final_qualification: true
   tag_created: false
   github_release_created: false
   publication_performed: false
-  production_cutover_performed: false

@@ -391,6 +391,13 @@ public class Linker {
         }
     }
 
+    private final Map<Domain, Set<PartialLinkSubstitution.Match>> partialExclusions = new HashMap<>();
+    private final Map<Rule, List<Rule>> partiallyClosedBranches = new LinkedHashMap<>();
+
+    Map<Rule, List<Rule>> partiallyClosedBranches() {
+        return partiallyClosedBranches;
+    }
+
     /**
      * Выполняет насыщение принадлежащего экземпляру Mind до неподвижной точки.
      *
@@ -413,13 +420,6 @@ public class Linker {
      * @throws Exception при ошибке unification, вычисления, materialization
      *                   или превышении flood limit
      */
-    private final Map<Domain, Set<PartialLinkSubstitution.Match>> partialExclusions = new HashMap<>();
-    private final Map<Rule, List<Rule>> partiallyClosedBranches = new LinkedHashMap<>();
-
-    Map<Rule, List<Rule>> partiallyClosedBranches() {
-        return partiallyClosedBranches;
-    }
-
     public void link(Rule rule, boolean logging) throws Exception {
         partialExclusions.clear();
         exclusionCauses.clear();
