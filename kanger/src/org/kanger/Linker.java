@@ -33,6 +33,7 @@ import org.kanger.enums.Enums;
 import org.kanger.enums.LogMode;
 import org.kanger.exception.RuntimeErrorException;
 import org.kanger.interfaces.*;
+import org.kanger.factory.RuleFactory;
 import org.kanger.primitives.Cause;
 import org.kanger.primitives.Hypothesis;
 import org.kanger.primitives.Solve;
@@ -421,6 +422,7 @@ public class Linker {
 
     public void link(Rule rule, boolean logging) throws Exception {
         partialExclusions.clear();
+        exclusionCauses.clear();
         partiallyClosedBranches.clear();
 
         mind.getExcludedDomains().clear();
@@ -1030,6 +1032,8 @@ public class Linker {
         return produced;
     }
 
+    private final Map<Domain, Map<ArgumentsList, Set<Cause>>> exclusionCauses = new HashMap<>();
+
     private int markExcluded(boolean result, TValue[] subst, Domain master, Domain slave, Map<IRule, Set<Cause>> causes, Map<Solve, List<DeferredSolveCandidate>> variants, long operationId, boolean logging) throws Exception {
         IRule r = null;
         boolean occurrs = false;
@@ -1056,17 +1060,18 @@ public class Linker {
 
         if (r != null) {
 
-            if (occurrs) {
-                Cause s = new Cause(master, slave, mind);
-                if (!causes.containsKey(r)) {
-                    causes.put(r, new HashSet<>());
-                }
-                if (causes.get(r).add(s)) {
-                    effects |= LinkerStatistics.EFFECT_NEW_CAUSE;
-                }
+            Cause cause = new Cause(master, slave, mind);
+            if (causes.computeIfAbsent(r, ignored -> new HashSet<>()).add(cause)) {
+                effects |= LinkerStatistics.EFFECT_NEW_CAUSE;
             }
 
             master.setExcluded(slave.getArguments(), mind);
+            Rule donor = (Rule) slave.getRule();
+            if (!donor.isQuery() && PartialLinkSubstitution.isAssertedUnit(donor, slave)) {
+                exclusionCauses.computeIfAbsent(master, ignored -> new HashMap<>())
+                        .computeIfAbsent(slave.getArguments().convertBase(mind), ignored -> new HashSet<>())
+                        .add(cause);
+            }
             if (!variants.containsKey(master)) {
                 variants.put(master, new ArrayList<>());
             }
@@ -1107,7 +1112,6 @@ public class Linker {
      * temporary hypotheses и diagnostic log.</p>
      *
      * @param tree terminal conjunction текущей Rule branch
-     * @param causes накопленные provenance-связи по Rule
      * @param tvars переменные Rule, из current bindings которых строится
      *              solve для materialized результата
      * @param logging {@code true} для публикации classification/provenance
@@ -1185,7 +1189,12 @@ public class Linker {
             if (candidates.size() == 1) {
                 for (Domain d : candidates) {
                     occurs = true;
-                    if (!d.isStored(mind) && (d.setCauses(causes.get(d.getRule()), mind) || !calculated.isEmpty() || !excluded.isEmpty())) {
+                    if (stored.contains(d) && (mind.getQueryPass() == QueryPass.ACCEPT
+                            || mind.getQueryPass() == QueryPass.CHECK || mind.getQueryPass() == QueryPass.DELETE) && !d.isQuery(mind)) {
+                        RuleFactory rules = (RuleFactory) mind.getRules();
+                        rules.addProductionCauses(rules.find(d), branchCauses(d, excluded));
+                    }
+                    if (!d.isStored(mind) && (hasLegacyClosure(d, causes.get(d.getRule())) || !calculated.isEmpty() || !excluded.isEmpty())) {
                         boolean term = false;
                         boolean abst = false;
                         for (IArgument a : d.getArguments()) {
@@ -1198,6 +1207,7 @@ public class Linker {
                         boolean skip = !term && abst && !GeneratedCVarMaterializer.qualifiesPrimaryWitnesses(d, mind);
                         if (!skip) {
                             result = true;
+                            d.setCauses(branchCauses(d, excluded), mind);
                             d.setProduced(mind);
                             d.setSolves(solve, mind);
                             if (logging) {
@@ -1210,8 +1220,9 @@ public class Linker {
             } else if (!excluded.isEmpty() && candidates.isEmpty() && stored.isEmpty()) {
                 occurs = true;
                 for (Domain d : excluded) {
-                    if (!d.isStored(mind) && d.setCauses(causes.get(d.getRule()), mind)) {
+                    if (!d.isStored(mind) && hasLegacyClosure(d, causes.get(d.getRule()))) {
                         result = true;
+                        d.setCauses(branchCauses(d, excluded), mind);
                         d.setProduced(mind);
                         d.setSolves(solve, mind);
                         if (logging) {
@@ -1227,8 +1238,8 @@ public class Linker {
                 for (Domain d : calculated) {
                     if (!d.isStored(mind)) {
                         result = true;
+                        d.setCauses(branchCauses(d, excluded), mind);
                         d.setProduced(mind);
-                        d.setCauses(causes.get(d.getRule()), mind);
                         d.setSolves(solve, mind);
                         if (logging) {
                             log.add(LogMode.STORAGE, "DB assumed record (c): " + d);
@@ -1253,9 +1264,10 @@ public class Linker {
                 }
                 if (candidates.size() == 1 && !excluded.isEmpty()) {
                     Domain d = candidates.toArray(new Domain[]{})[0];
-                    if (!d.isStored(mind) && d.setCauses(causes.get(d.getRule()), mind)) {
+                    if (!d.isStored(mind) && hasLegacyClosure(d, causes.get(d.getRule()))) {
                         occurs = true;
                         result = true;
+                        d.setCauses(branchCauses(d, excluded), mind);
                         d.setProduced(mind);
                         d.setSolves(solve, mind);
                         if (logging) {
@@ -1315,6 +1327,32 @@ public class Linker {
         }
     }
 
+    // The historical branch classifier uses overlap as a closure hint.
+    // It does not identify a production's donors.
+    private boolean hasLegacyClosure(Domain domain, Set<Cause> causes) throws Exception {
+        if (causes == null) return false;
+        for (Cause cause : causes) {
+            if (domain.getOverlaps(cause.getDonor().getArguments()) > 0) return true;
+        }
+        return false;
+    }
+
+    /** Consume the donors from the exclusions actually used by this rotation. */
+    private Set<Cause> branchCauses(Domain head, Set<Domain> excluded) {
+        Set<Cause> supports = new HashSet<>();
+        for (Domain premise : excluded) {
+            if (premise == head) continue;
+            Map<ArgumentsList, Set<Cause>> matches = exclusionCauses.get(premise);
+            if (matches == null) continue;
+            for (Map.Entry<ArgumentsList, Set<Cause>> match : matches.entrySet()) {
+                if (premise.getArguments().equalsBase(mind, match.getKey())) {
+                    supports.addAll(match.getValue());
+                }
+            }
+        }
+        return supports;
+    }
+
     private boolean updateDatabase(boolean logging) throws Exception {
         boolean result = false;
         for (Map.Entry<Domain, List<List<ITerm>>> e : mind.getProducedDomains().entrySet()) {
@@ -1353,10 +1391,7 @@ public class Linker {
                     if (d.isCalculated(mind)) {
                         ((Rule) x).getDomain().setCalculated(mind);
                     }
-                    if (d.getCauses(mind) != null) {
-                        x.getCauses().clear();
-                        x.getCauses().addAll(d.getCauses(mind));
-                    }
+                    ((RuleFactory) mind.getRules()).addProductionCauses(x, d.getCauses(mind));
                     if (d.getSolves(mind) != null) {
                         ((Rule) x).getSolves().clear();
                         ((Rule) x).getSolves().addAll(d.getSolves(mind));

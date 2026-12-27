@@ -31,6 +31,7 @@ import org.kanger.SemanticEffectTelemetry;
 import org.kanger.User;
 import org.kanger.enums.QueryPass;
 import org.kanger.interfaces.IFactory;
+import org.kanger.interfaces.ICause;
 import org.kanger.interfaces.IMind;
 import org.kanger.interfaces.IRule;
 import org.kanger.interfaces.ITerm;
@@ -49,6 +50,7 @@ import org.kanger.units.TValue;
 import org.kanger.units.TVariable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -739,6 +741,17 @@ public class RuleFactory implements IFactory<IRule> {
         }
     }
 
+    /** Extend evidence for a live production without mutating an ancestor's Rule. */
+    public void addProductionCauses(IRule rule, Collection<? extends ICause> causes) throws Exception {
+        if (rule.isQuery() || !isGenerated(rule) || rule.getCauses().containsAll(causes)) return;
+        if (((Rule) rule).getMindId() != mind.getId()) {
+            Set<ICause> inherited = new HashSet<>(rule.getCauses());
+            rule = setGenerated(rule, true);
+            rule.getCauses().addAll(inherited);
+        }
+        rule.getCauses().addAll(causes);
+    }
+
     public boolean isPromotedHere(IRule rule) {
         return rule != null && Boolean.FALSE.equals(localGeneratedOverride(rule.getId()));
     }
@@ -852,8 +865,7 @@ public class RuleFactory implements IFactory<IRule> {
                 rule = promotePrimary(rule);
             }
             if (rule.isDeleted(mind)) {
-                if (mind.getQueryPass() != QueryPass.INSERT && !domain.isQuery(mind)
-                        && (!isGenerated(rule) || generatedOverride(rule.getId()) != null)) {
+                if (mind.getQueryPass() != QueryPass.INSERT && !domain.isQuery(mind)) {
                     rule = setGenerated(rule, true);
                 }
                 ((Rule) rule).setDeleted(false, mind);
