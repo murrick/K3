@@ -24,6 +24,8 @@
  */
 
 package org.kanger;
+import org.kanger.enums.QueryPass;
+import org.kanger.primitives.ArgumentsList;
 
 import org.kanger.enums.ArgumentType;
 import org.kanger.enums.DataType;
@@ -31,6 +33,7 @@ import org.kanger.enums.Enums;
 import org.kanger.enums.LogMode;
 import org.kanger.exception.RuntimeErrorException;
 import org.kanger.interfaces.*;
+import org.kanger.factory.RuleFactory;
 import org.kanger.primitives.Cause;
 import org.kanger.primitives.Hypothesis;
 import org.kanger.primitives.Solve;
@@ -388,6 +391,13 @@ public class Linker {
         }
     }
 
+    private final Map<Domain, Set<PartialLinkSubstitution.Match>> partialExclusions = new HashMap<>();
+    private final Map<Rule, List<Rule>> partiallyClosedBranches = new LinkedHashMap<>();
+
+    Map<Rule, List<Rule>> partiallyClosedBranches() {
+        return partiallyClosedBranches;
+    }
+
     /**
      * Выполняет насыщение принадлежащего экземпляру Mind до неподвижной точки.
      *
@@ -411,6 +421,9 @@ public class Linker {
      *                   или превышении flood limit
      */
     public void link(Rule rule, boolean logging) throws Exception {
+        partialExclusions.clear();
+        exclusionCauses.clear();
+        partiallyClosedBranches.clear();
 
         mind.getExcludedDomains().clear();
         mind.getUsedDomains().clear();
@@ -540,6 +553,7 @@ public class Linker {
 
             statistics.incrementRuleVisits();
             mind.getProducedDomains().clear();
+            partialProductions.clear();
             mind.getDomainSolves().clear();
             mind.getDomainCauses().clear();
 
@@ -559,7 +573,7 @@ public class Linker {
 
                 rotateVariables(tvars, tvars, new IReactor() {
                     @Override
-                    public Object run(Object o) {
+                    public Object run(Object o) throws Exception {
                         statistics.incrementTerminalRotations();
                         boolean result = false;
                         try {
@@ -574,6 +588,8 @@ public class Linker {
                             if (linkDatabase(t, causes, tvars, logging)) {
                                 result = true;
                             }
+                        } catch (ScopedSubstitutionLimit exhausted) {
+                            throw exhausted;
                         } catch (Exception e) {
                             System.err.println(new Date());
                             e.printStackTrace(System.err);
@@ -706,6 +722,16 @@ public class Linker {
                         for (Domain master : treeMaster) {
                             statistics.incrementDomainPairs();
                             if (master.getPredicateId() == slave.getPredicateId() && master.isAntc() != slave.isAntc()) {
+                                if (mind.qualifiesAssertions() || master.isQuery(mind) || slave.isQuery(mind)) {
+                                    PartialLinkSubstitution.Match forward = mind.qualifiesAssertions() || master.isQuery(mind)
+                                            ? PartialLinkSubstitution.match(mind, master, slave) : null;
+                                    PartialLinkSubstitution.Match backward = mind.qualifiesAssertions() || slave.isQuery(mind)
+                                            ? PartialLinkSubstitution.match(mind, slave, master) : null;
+                                    markExcluded(master, forward);
+                                    markExcluded(slave, backward);
+                                    if (forward != null && forward.carriesDependency()
+                                            || backward != null && backward.carriesDependency()) continue;
+                                }
                                 long operationId = statistics.incrementUnificationAttempts(
                                         currentPass == 1, rule.isQuery(), rule.isGenerated());
                                 int operationEffects = 0;
@@ -871,6 +897,143 @@ public class Linker {
         return result;
     }
 
+    private void markExcluded(Domain receiver, PartialLinkSubstitution.Match match) {
+        if (match != null) {
+            partialExclusions.computeIfAbsent(receiver, ignored -> new LinkedHashSet<>()).add(match);
+        }
+    }
+
+    static final class BranchApplication {
+        final PartialLinkSubstitution substitution;
+        final List<PartialLinkSubstitution.Match> supports;
+
+        BranchApplication(PartialLinkSubstitution substitution,
+                List<PartialLinkSubstitution.Match> supports) {
+            this.substitution = substitution;
+            this.supports = new ArrayList<>(supports);
+        }
+
+        boolean usesDependentWitness() {
+            return supports.stream().anyMatch(PartialLinkSubstitution.Match::carriesDependency);
+        }
+    }
+
+    private final Map<Domain, Map<List<ITerm>, BranchApplication>> partialProductions = new HashMap<>();
+
+    private static final class ScopedSubstitutionLimit extends RuntimeErrorException {
+        private ScopedSubstitutionLimit() {
+            super("Scoped substitution qualification budget exhausted");
+        }
+    }
+
+    private BranchApplication joinPartialBranch(List<Domain> tree, int next, Domain residual,
+            PartialLinkSubstitution bindings, List<PartialLinkSubstitution.Match> supports,
+            int[] budget) throws Exception {
+        if (next == tree.size()) {
+            if (residual == null && (mind.getQueryPass() == QueryPass.CHECK || tree.get(0).getRule().isQuery())
+                    && supports.stream().noneMatch(PartialLinkSubstitution.Match::usesScopedWitness)) return null;
+            return bindings.confirmsWitnesses() ? new BranchApplication(bindings, supports) : null;
+        }
+        Domain literal = tree.get(next);
+        if (literal == residual)
+            return joinPartialBranch(tree, next + 1, residual, bindings, supports, budget);
+        Set<PartialLinkSubstitution.Match> matches = partialExclusions.get(literal);
+        if (matches == null) return null;
+        for (PartialLinkSubstitution.Match match : matches) {
+            if (--budget[0] < 0) throw new ScopedSubstitutionLimit();
+            if (match.donor.isDeleted(mind)) continue;
+            PartialLinkSubstitution candidate = new PartialLinkSubstitution(bindings);
+            if (!match.apply(candidate)) continue;
+            supports.add(match);
+            BranchApplication application =
+                    joinPartialBranch(tree, next + 1, residual, candidate, supports, budget);
+            supports.remove(supports.size() - 1);
+            if (application != null) return application;
+        }
+        return null;
+    }
+
+    private boolean classifyPartialBranch(List<Domain> tree, Set<TVariable> variables) throws Exception {
+        if (tree.isEmpty()) return false;
+        Rule receiver = (Rule) tree.get(0).getRule();
+        if (!mind.qualifiesAssertions() && !receiver.isQuery()) return false;
+        if ((receiver.isQuery() || mind.getQueryPass() == QueryPass.CHECK) && tree.stream()
+                .flatMap(literal -> partialExclusions.getOrDefault(literal, java.util.Collections.emptySet()).stream())
+                .noneMatch(PartialLinkSubstitution.Match::usesScopedWitness)) return false;
+        PartialLinkSubstitution bindings = new PartialLinkSubstitution(mind);
+        for (Domain literal : tree) if (!bindings.useRotation(mind, literal)) return false;
+        int[] budget = {4096};
+        List<PartialLinkSubstitution.Match> supports = new ArrayList<>();
+        BranchApplication closed = joinPartialBranch(tree, 0, null, bindings, supports, budget);
+        if (closed != null) {
+            List<Rule> donors = new ArrayList<>();
+            for (PartialLinkSubstitution.Match support : closed.supports) donors.add(support.donor);
+            partiallyClosedBranches.putIfAbsent(receiver, donors);
+            return false;
+        }
+
+        if (receiver.isQuery()) return false;
+        boolean produced = false;
+        for (Domain head : tree) {
+            if (!head.isAntc() || head.isSystem(mind) || head.isCalculated(mind)) continue;
+            boolean plain = true;
+            for (IArgument argument : head.getArguments()) {
+                if (argument.getType() == ArgumentType.TERM) {
+                    ITerm term = argument.getValue(mind);
+                    if (term == null || term.isCVariable()) plain = false;
+                } else if (argument.getType() != ArgumentType.TVARIABLE) {
+                    plain = false;
+                }
+            }
+            if (!plain) continue;
+            BranchApplication application = joinPartialBranch(tree, 0, head, bindings, supports, budget);
+            if (application == null || !application.usesDependentWitness()) continue;
+            List<TVariable> headVariables = head.getArguments().getTVariables(mind);
+            List<Object> resolved = new ArrayList<>();
+            for (TVariable variable : headVariables) {
+                Object value = application.substitution.materializable(mind, variable);
+                if (value == null) break;
+                resolved.add(value);
+            }
+            if (resolved.size() != headVariables.size()) continue;
+            List<ITerm> stamp = new ArrayList<>();
+            for (Object value : resolved) {
+                stamp.add(value instanceof CanonicalCVarInstance
+                        ? ((CanonicalCVarInstance) value).intern(mind) : (ITerm) value);
+            }
+            ArgumentsList applied = new ArgumentsList();
+            for (IArgument argument : head.getArguments()) {
+                ITerm value = argument.getType() == ArgumentType.TERM ? argument.getValue(mind)
+                        : stamp.get(headVariables.indexOf(argument.getObject(mind)));
+                applied.add(new org.kanger.primitives.Argument(value));
+            }
+            if (head.isStored(applied, mind)) continue;
+            Map<List<ITerm>, BranchApplication> byStamp =
+                    partialProductions.computeIfAbsent(head, ignored -> new HashMap<>());
+            if (byStamp.putIfAbsent(stamp, application) != null) continue;
+            List<ITerm> previous = new ArrayList<>();
+            List<TValue> solve = new ArrayList<>();
+            for (int i = 0; i < headVariables.size(); i++) {
+                TVariable variable = headVariables.get(i).setMind(mind);
+                previous.add(variable.getValue());
+                variable.setValue(stamp.get(i));
+                solve.add(variable.getCurrent());
+            }
+            try {
+                head.setProduced(mind);
+                head.setSolves(solve, mind);
+                produced = true;
+            } finally {
+                for (int i = 0; i < headVariables.size(); i++) {
+                    headVariables.get(i).setValue(previous.get(i));
+                }
+            }
+        }
+        return produced;
+    }
+
+    private final Map<Domain, Map<ArgumentsList, Set<Cause>>> exclusionCauses = new HashMap<>();
+
     private int markExcluded(boolean result, TValue[] subst, Domain master, Domain slave, Map<IRule, Set<Cause>> causes, Map<Solve, List<DeferredSolveCandidate>> variants, long operationId, boolean logging) throws Exception {
         IRule r = null;
         boolean occurrs = false;
@@ -897,17 +1060,18 @@ public class Linker {
 
         if (r != null) {
 
-            if (occurrs) {
-                Cause s = new Cause(master, slave, mind);
-                if (!causes.containsKey(r)) {
-                    causes.put(r, new HashSet<>());
-                }
-                if (causes.get(r).add(s)) {
-                    effects |= LinkerStatistics.EFFECT_NEW_CAUSE;
-                }
+            Cause cause = new Cause(master, slave, mind);
+            if (causes.computeIfAbsent(r, ignored -> new HashSet<>()).add(cause)) {
+                effects |= LinkerStatistics.EFFECT_NEW_CAUSE;
             }
 
             master.setExcluded(slave.getArguments(), mind);
+            Rule donor = (Rule) slave.getRule();
+            if (!donor.isQuery() && PartialLinkSubstitution.isAssertedUnit(donor, slave)) {
+                exclusionCauses.computeIfAbsent(master, ignored -> new HashMap<>())
+                        .computeIfAbsent(slave.getArguments().convertBase(mind), ignored -> new HashSet<>())
+                        .add(cause);
+            }
             if (!variants.containsKey(master)) {
                 variants.put(master, new ArrayList<>());
             }
@@ -948,7 +1112,6 @@ public class Linker {
      * temporary hypotheses и diagnostic log.</p>
      *
      * @param tree terminal conjunction текущей Rule branch
-     * @param causes накопленные provenance-связи по Rule
      * @param tvars переменные Rule, из current bindings которых строится
      *              solve для materialized результата
      * @param logging {@code true} для публикации classification/provenance
@@ -1021,10 +1184,17 @@ public class Linker {
                 }
             }
 
+            result |= classifyPartialBranch(tree, tvars);
+
             if (candidates.size() == 1) {
                 for (Domain d : candidates) {
                     occurs = true;
-                    if (!d.isStored(mind) && (d.setCauses(causes.get(d.getRule()), mind) || !calculated.isEmpty() || !excluded.isEmpty())) {
+                    if (stored.contains(d) && (mind.getQueryPass() == QueryPass.ACCEPT
+                            || mind.getQueryPass() == QueryPass.CHECK || mind.getQueryPass() == QueryPass.DELETE) && !d.isQuery(mind)) {
+                        RuleFactory rules = (RuleFactory) mind.getRules();
+                        rules.addProductionCauses(rules.find(d), branchCauses(d, excluded));
+                    }
+                    if (!d.isStored(mind) && (hasLegacyClosure(d, causes.get(d.getRule())) || !calculated.isEmpty() || !excluded.isEmpty())) {
                         boolean term = false;
                         boolean abst = false;
                         for (IArgument a : d.getArguments()) {
@@ -1034,9 +1204,10 @@ public class Linker {
                                 term = true;
                             }
                         }
-                        boolean skip = !term && abst;
+                        boolean skip = !term && abst && !GeneratedCVarMaterializer.qualifiesPrimaryWitnesses(d, mind);
                         if (!skip) {
                             result = true;
+                            d.setCauses(branchCauses(d, excluded), mind);
                             d.setProduced(mind);
                             d.setSolves(solve, mind);
                             if (logging) {
@@ -1049,8 +1220,9 @@ public class Linker {
             } else if (!excluded.isEmpty() && candidates.isEmpty() && stored.isEmpty()) {
                 occurs = true;
                 for (Domain d : excluded) {
-                    if (!d.isStored(mind) && d.setCauses(causes.get(d.getRule()), mind)) {
+                    if (!d.isStored(mind) && hasLegacyClosure(d, causes.get(d.getRule()))) {
                         result = true;
+                        d.setCauses(branchCauses(d, excluded), mind);
                         d.setProduced(mind);
                         d.setSolves(solve, mind);
                         if (logging) {
@@ -1066,8 +1238,8 @@ public class Linker {
                 for (Domain d : calculated) {
                     if (!d.isStored(mind)) {
                         result = true;
+                        d.setCauses(branchCauses(d, excluded), mind);
                         d.setProduced(mind);
-                        d.setCauses(causes.get(d.getRule()), mind);
                         d.setSolves(solve, mind);
                         if (logging) {
                             log.add(LogMode.STORAGE, "DB assumed record (c): " + d);
@@ -1092,9 +1264,10 @@ public class Linker {
                 }
                 if (candidates.size() == 1 && !excluded.isEmpty()) {
                     Domain d = candidates.toArray(new Domain[]{})[0];
-                    if (!d.isStored(mind) && d.setCauses(causes.get(d.getRule()), mind)) {
+                    if (!d.isStored(mind) && hasLegacyClosure(d, causes.get(d.getRule()))) {
                         occurs = true;
                         result = true;
+                        d.setCauses(branchCauses(d, excluded), mind);
                         d.setProduced(mind);
                         d.setSolves(solve, mind);
                         if (logging) {
@@ -1154,6 +1327,32 @@ public class Linker {
         }
     }
 
+    // The historical branch classifier uses overlap as a closure hint.
+    // It does not identify a production's donors.
+    private boolean hasLegacyClosure(Domain domain, Set<Cause> causes) throws Exception {
+        if (causes == null) return false;
+        for (Cause cause : causes) {
+            if (domain.getOverlaps(cause.getDonor().getArguments()) > 0) return true;
+        }
+        return false;
+    }
+
+    /** Consume the donors from the exclusions actually used by this rotation. */
+    private Set<Cause> branchCauses(Domain head, Set<Domain> excluded) {
+        Set<Cause> supports = new HashSet<>();
+        for (Domain premise : excluded) {
+            if (premise == head) continue;
+            Map<ArgumentsList, Set<Cause>> matches = exclusionCauses.get(premise);
+            if (matches == null) continue;
+            for (Map.Entry<ArgumentsList, Set<Cause>> match : matches.entrySet()) {
+                if (premise.getArguments().equalsBase(mind, match.getKey())) {
+                    supports.addAll(match.getValue());
+                }
+            }
+        }
+        return supports;
+    }
+
     private boolean updateDatabase(boolean logging) throws Exception {
         boolean result = false;
         for (Map.Entry<Domain, List<List<ITerm>>> e : mind.getProducedDomains().entrySet()) {
@@ -1172,6 +1371,16 @@ public class Linker {
                 if (d.isComplete()) {
 
                     IRule x = d.createStored(mind);
+                    Map<List<ITerm>, BranchApplication> byStamp = partialProductions.get(d);
+                    BranchApplication application = byStamp == null ? null : byStamp.get(args);
+                    if (application != null && logging) {
+                        StringBuilder origins = new StringBuilder();
+                        for (PartialLinkSubstitution.Match support : application.supports) {
+                            if (origins.length() > 0) origins.append(" + ");
+                            origins.append(support.donor.getOrigin());
+                        }
+                        log.add(LogMode.STORAGE, "Partial application: " + origins + " => " + x);
+                    }
                     if (d.isUsed(mind)) {
                         ((Rule) x).getDomain().setUsed(mind);
                     }
@@ -1182,10 +1391,7 @@ public class Linker {
                     if (d.isCalculated(mind)) {
                         ((Rule) x).getDomain().setCalculated(mind);
                     }
-                    if (d.getCauses(mind) != null) {
-                        x.getCauses().clear();
-                        x.getCauses().addAll(d.getCauses(mind));
-                    }
+                    ((RuleFactory) mind.getRules()).addProductionCauses(x, d.getCauses(mind));
                     if (d.getSolves(mind) != null) {
                         ((Rule) x).getSolves().clear();
                         ((Rule) x).getSolves().addAll(d.getSolves(mind));
@@ -1267,7 +1473,20 @@ public class Linker {
         for (Domain d : tree) {
             if (d.isSystem(mind)) {
 
-                int res = d.execSystem(mind);
+                String name = d.getPredicate(mind).toString(mind);
+                boolean equality = "_eq(2)".equals(name) || "_ne(2)".equals(name);
+                boolean abstractEquality = equality &&
+                        (CanonicalCVarInstance.isCarrier(d.get(0).getValue(mind))
+                        || CanonicalCVarInstance.isCarrier(d.get(1).getValue(mind)));
+                int res;
+                if (abstractEquality) {
+                    ITerm left = d.get(0).getValue(mind), right = d.get(1).getValue(mind);
+                    res = left != null && right != null && left.getId() == right.getId()
+                            ? ("_eq(2)".equals(name) ? 1 : 0) : -2;
+                    if (res == -2) block = true;
+                } else {
+                    res = d.execSystem(mind);
+                }
                 for (IArgument a : d.getArguments()) {
                     if (a.isEmpty(mind)) {
                         res = -2;

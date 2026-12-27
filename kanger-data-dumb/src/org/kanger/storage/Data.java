@@ -99,7 +99,7 @@ import java.util.Map;
 public class Data implements Closeable, Iterable<IStep> {
 
     private static final long DEFAULT_MAX_CACHE_SIZE = 1024L * 1024L;
-    private static final int VERSION_CODE = 0x0103;
+    private static final int VERSION_CODE = 0x0104;
 
     private int version = VERSION_CODE;
 
@@ -142,7 +142,13 @@ public class Data implements Closeable, Iterable<IStep> {
             ras.seek(0);
             version = ras.readShort();
             if (version != VERSION_CODE) {
-                throw new DatabaseErrorException("Incompatible DB version");
+                ras.close();
+                ras = null;
+                throw new org.kanger.exception.StorageLifecycleException(
+                        org.kanger.enums.StorageLifecycleErrorCode.STORAGE_FORMAT_INCOMPATIBLE,
+                        "Incompatible DUMB database " + file.getName()
+                        + ": format " + version + ", expected " + VERSION_CODE
+                        + " (scoped CVar); recreate from primary assertions");
             }
             headerSize = ras.readInt();
             clearCacheState();

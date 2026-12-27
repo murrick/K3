@@ -335,37 +335,47 @@ public class Rule implements IUnit<IRule>, IRule {
         }
     }
 
-    private boolean branchEquals(List<Domain> a, List<Domain> b) throws Exception {
-        List<Domain> tmp = new ArrayList<>();
-        tmp.addAll(b);
-        for (Domain d : a) {
-            for (Domain x : tmp) {
-                if (d.equalsToStruct(x)) {
-                    tmp.remove(x);
+    private boolean branchEquals(List<Domain> a, List<Domain> b,
+                                 RuleBindingShape left, RuleBindingShape right) throws Exception {
+        if (a.size() != b.size()) return false;
+        List<Domain> remaining = new ArrayList<>(b);
+        for (Domain domain : a) {
+            boolean found = false;
+            for (Iterator<Domain> it = remaining.iterator(); it.hasNext();) {
+                Domain candidate = it.next();
+                if (domain.equalsToStruct(candidate) && left.matches(domain, right, candidate)) {
+                    it.remove();
+                    found = true;
                     break;
                 }
             }
+            if (!found) return false;
         }
-        return tmp.isEmpty();
+        return remaining.isEmpty();
     }
 
     @Override
     public boolean equalsTo(IRule to) throws Exception {
-        if (getTree().size() == ((Rule) to).getTree().size()) {
-            List<List<Domain>> tmp = new ArrayList<>();
-            tmp.addAll(((Rule) to).getTree());
-            for (List<Domain> a : tree) {
-                for (List<Domain> b : tmp) {
-                    if (branchEquals(a, b)) {
-                        tmp.remove(b);
-                        break;
-                    }
+        Rule other = (Rule) to;
+        if (getTree().size() != other.getTree().size()) return false;
+
+        // Keep the historical storage/candidate hash. Domain-local comparison
+        // is necessary but insufficient: declarations can span several Domains.
+        RuleBindingShape left = new RuleBindingShape(this);
+        RuleBindingShape right = new RuleBindingShape(other);
+        List<List<Domain>> remaining = new ArrayList<>(other.getTree());
+        for (List<Domain> a : tree) {
+            boolean found = false;
+            for (Iterator<List<Domain>> it = remaining.iterator(); it.hasNext();) {
+                if (branchEquals(a, it.next(), left, right)) {
+                    it.remove();
+                    found = true;
+                    break;
                 }
             }
-            return tmp.isEmpty();
-        } else {
-            return false;
+            if (!found) return false;
         }
+        return remaining.isEmpty();
     }
 
     @Override

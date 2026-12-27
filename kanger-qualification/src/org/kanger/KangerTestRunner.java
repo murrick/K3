@@ -73,6 +73,8 @@ public final class KangerTestRunner {
             boolean isolatedVisualTestSuccess =
                     KangerIsolatedVisualTestRunner.test();
 
+            boolean ruleBindingIdentitySuccess = KangerRuleBindingIdentityRunner.test();
+
             exitCode = legacySuccess
                     && stabilizationSuccess
                     && c1Success
@@ -83,7 +85,8 @@ public final class KangerTestRunner {
                     && consoleLifecycleSuccess
                     && canonicalConsoleSuccess
                     && canonicalConsoleLifecycleSuccess
-                    && isolatedVisualTestSuccess ? 0 : 1;
+                    && isolatedVisualTestSuccess
+                    && ruleBindingIdentitySuccess ? 0 : 1;
         } catch (Throwable error) {
             error.printStackTrace(System.err);
         }

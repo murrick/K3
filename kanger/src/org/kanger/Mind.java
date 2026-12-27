@@ -774,6 +774,10 @@ public class Mind implements IMind {
         linker.link(r, logging);
     }
 
+    Map<Rule, List<Rule>> partiallyClosedBranches() {
+        return linker.partiallyClosedBranches();
+    }
+
     public boolean analyze(Rule rule, boolean logging) throws Exception {
         return analyzer.analyze(rule, logging);
     }
@@ -1355,12 +1359,19 @@ public class Mind implements IMind {
         return res;
     }
 
+    private boolean checksScopedWitnesses;
+
+    boolean qualifiesAssertions() {
+        return getQueryPass() == QueryPass.ACCEPT || getQueryPass() == QueryPass.CHECK && checksScopedWitnesses;
+    }
+
     ContextQualification qualifyCurrentContext(boolean logging) throws Exception {
         ContextQualification result;
 
         try (TechnicalMindTransaction tx = TechnicalMindTransaction.begin(this)) {
             Mind m = tx.mind();
             m.setQueryPass(QueryPass.CHECK);
+            m.checksScopedWitnesses = CanonicalCVarInstance.hasScopedWitnesses(this);
             boolean found = false;
             for (IRule rx : m.getRules()) {
                 if (rx.isGenerated()) {
@@ -1376,6 +1387,7 @@ public class Mind implements IMind {
                 m.getLog().add(LogMode.STORAGE, "-------------------------------------------");
             }
 
+            m.expandPrimaries();
             m.link(null, logging);
             boolean collision = m.analyze(null, logging);
             List<ContextQualification.CollisionWitness> witnesses =
@@ -1624,11 +1636,22 @@ public class Mind implements IMind {
         return res;
     }
 
+    private void expandPrimaries() throws Exception {
+        List<Rule> primaries = new ArrayList<>();
+        for (IRule r : getRules()) {
+            if (!r.isQuery() && !r.isDeleted(this) && !rules.isGenerated(r)) primaries.add((Rule) r);
+        }
+        for (Rule primary : primaries) rules.expand(primary);
+    }
+
     private void removeResult(Set<IRule> set, boolean logging) throws Exception {
         try (TechnicalMindTransaction tx = TechnicalMindTransaction.begin(this)) {
             Mind m = tx.mind();
+            if (CanonicalCVarInstance.hasScopedWitnesses(this)) m.setQueryPass(QueryPass.ACCEPT);
 
+            Set<Long> removedPrimaries = new HashSet<>();
             for (IRule r : set) {
+                if (!rules.isGenerated(r)) removedPrimaries.add(r.getId());
                 ((Rule) r).setDeleted(true, m);
             }
             for (IRule r : m.getRules()) {
@@ -1638,12 +1661,13 @@ public class Mind implements IMind {
                 }
             }
 
+            m.expandPrimaries();
             m.link(null, logging);
             Boolean ar = m.analyze(null, logging);
 
             Set<IRule> success = new HashSet<>();
             for (IRule r : set) {
-                if (r.isDeleted(m)) {
+                if (r.isDeleted(m) || removedPrimaries.contains(r.getId()) && m.rules.isGenerated(r)) {
                     success.add(r);
                 }
             }

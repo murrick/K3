@@ -173,61 +173,17 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
     }
 
     public Set<ICause> getCauses(Mind mind) throws Exception {
-        Set<ICause> causes = new HashSet<>();
-
-        ArgumentsList args = arguments.convertBase(mind);
-        if (mind.getDomainCauses().containsKey(this) && mind.getDomainCauses().get(this).containsKey(args)) {
-            Set<ICause> tmp = mind.getDomainCauses().get(this).get(args.convertBase(mind));
-            if (tmp != null) {
-                causes.addAll(tmp);
-                SortedMap<Integer, Set<ICause>> map = new TreeMap<>();
-                for (ICause c : causes) {
-                    int weight = 0;
-                    for (IArgument a : getArguments()) {
-                        for (IArgument b : ((Cause) c).getDonor().getArguments()) {
-                            if (!a.isEmpty(mind) && !b.isEmpty(mind) && a.getValue(mind).getId() == b.getValue(mind).getId()) {
-                                ++weight;
-                                break;
-                            }
-                        }
-                    }
-                    if (!map.containsKey(weight)) {
-                        map.put(weight, new HashSet<>());
-                    }
-                    map.get(weight).add(c);
-                }
-                if (map.size() > 1) {
-                    int weight = map.firstKey();
-                    for (ICause c : map.get(weight)) {
-                        causes.remove(c);
-                    }
-                    map.remove(weight);
-                }
-            }
-        }
-        return causes;
+        Map<ArgumentsList, Set<ICause>> byArguments = mind.getDomainCauses().get(this);
+        if (byArguments == null) return Collections.emptySet();
+        return byArguments.getOrDefault(arguments.convertBase(mind), Collections.emptySet());
     }
 
     public boolean setCauses(Collection<Cause> causes, Mind mind) throws Exception {
-        boolean result = false;
-        if (causes != null) {
-            ArgumentsList current = arguments.convertBase(mind);
-            if (!mind.getDomainCauses().containsKey(this)) {
-                mind.getDomainCauses().put(this, new HashMap<>());
-            }
-            if (!mind.getDomainCauses().get(this).containsKey(current)) {
-                mind.getDomainCauses().get(this).put(current, new HashSet<>());
-            } else {
-                mind.getDomainCauses().get(this).get(current).clear();
-            }
-            for (Cause c : causes) {
-                if (getOverlaps(c.getDonor().getArguments()) > 0) {
-                    mind.getDomainCauses().get(this).get(current).add(c);
-                    result = true;
-                }
-            }
-        }
-        return result;
+        if (causes == null || causes.isEmpty()) return false;
+        mind.getDomainCauses().computeIfAbsent(this, ignored -> new HashMap<>())
+                .computeIfAbsent(arguments.convertBase(mind), ignored -> new HashSet<>())
+                .addAll(causes);
+        return true;
     }
 
     public Set<TValue> getSolves(Mind mind) {
@@ -586,6 +542,19 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
         return hash;
     }
 
+    private static boolean sameCompiledScope(Term left, Term right, Rule leftOwner,
+            Rule rightOwner) {
+        List<TVariable> a = Term.readCVarScope(left);
+        List<TVariable> b = Term.readCVarScope(right);
+        if (a == null || b == null) return a == b;
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i).getIndex() - leftOwner.getVarIndex()
+                    != b.get(i).getIndex() - rightOwner.getVarIndex()) return false;
+        }
+        return true;
+    }
+
     public boolean equalsToStruct(Domain to) throws Exception {
         if (to.isAntc() == antc
                 && to.getRange() == range
@@ -604,7 +573,9 @@ public class Domain extends Solve implements IUnit<Domain>, Comparable<Domain> {
                             ITerm a = arguments.get(i).getValue(mind);
                             ITerm b = to.getArguments().get(i).getValue(mind);
                             if (a.isCVariable() && b.isCVariable()) {
-                                if (getVarOrder(mind, i) != to.getVarOrder(mind, i)) {
+                                if (getVarOrder(mind, i) != to.getVarOrder(mind, i)
+                                        || !sameCompiledScope((Term) a, (Term) b, (Rule) getRule(),
+                                                (Rule) to.getRule())) {
                                     return false;
                                 }
                             } else if (a.getId() != b.getId()) {
