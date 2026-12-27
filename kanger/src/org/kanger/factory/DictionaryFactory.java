@@ -41,6 +41,7 @@ import org.kanger.primitives.Hypothesis;
 import org.kanger.storage.Escalera;
 import org.kanger.units.Rule;
 import org.kanger.units.Term;
+import org.kanger.units.TVariable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -194,6 +195,12 @@ public class DictionaryFactory implements IFactory<ITerm> {
         }
     }
 
+    private static final class InstanceTermAccess extends Term {
+        static boolean recognizes(Object term) {
+            return term instanceof ITerm && hasInstanceKey((ITerm) term);
+        }
+    }
+
     public synchronized ITerm add(Object o) throws Exception {
         ITerm p = find(o);
         if (p != null) {
@@ -204,13 +211,16 @@ public class DictionaryFactory implements IFactory<ITerm> {
             }
             return p;
         } else {
-            if (p instanceof Term) {
+            if (InstanceTermAccess.recognizes(o)) {
+                if (!org.kanger.internal.CompiledCVarScope.supported(mind))
+                    throw new IllegalStateException("Storage does not support scoped instances");
+                p = (Term) o;
                 ((Term) p).setMind(mind);
             } else {
                 p = new Term(o, mind);
-                ((Term) p).setId(((User) mind.getUser()).nextId(SCHEMA));
-                ((Term) p).setMindId(mind.getId());
             }
+            ((Term) p).setId(((User) mind.getUser()).nextId(SCHEMA));
+            ((Term) p).setMindId(mind.getId());
             cache.add((IUnit) p);
             packCandidates.add(p.getId());
             if (top == null) {
@@ -361,8 +371,33 @@ public class DictionaryFactory implements IFactory<ITerm> {
         return valueTermIds;
     }
 
+    private void retainTermReferences(Set<Long> referenced) throws Exception {
+        java.util.ArrayDeque<Long> pending = new java.util.ArrayDeque<>(referenced);
+        while (!pending.isEmpty()) {
+            Term term = get(pending.removeFirst());
+            if (term != null && term.isCVariable() && term.getNameId() >= 0
+                    && referenced.add(term.getNameId())) pending.addLast(term.getNameId());
+            if (term != null && term.isCVariable()) {
+                List<TVariable> scope = org.kanger.internal.CompiledCVarScope.read(term, mind);
+                if (scope != null) {
+                    for (TVariable variable : scope) {
+                        long name = variable.getNameId();
+                        if (name >= 0 && referenced.add(name)) pending.addLast(name);
+                    }
+                }
+            }
+            if (InstanceTermAccess.recognizes(term)) {
+                for (Object link : (List<?>) term.getValue()) {
+                    long id = (Long) link;
+                    if (referenced.add(id)) pending.addLast(id);
+                }
+            }
+        }
+    }
+
     public synchronized void pack() throws Exception {
         Set<Long> currentRuleTerms = collectDynamicRuleTerms();
+        retainTermReferences(currentRuleTerms);
 
         if (!fullPackRequired) {
             for (long termId : previousRuleTerms) {
@@ -418,17 +453,20 @@ public class DictionaryFactory implements IFactory<ITerm> {
             boolean found;
             if (solutionTermIds == null) {
                 solutionTermIds = collectSolutionTermIds();
+                retainTermReferences(solutionTermIds);
             }
             found = solutionTermIds.contains(termId);
             if (!found) {
                 if (hypothesisTermIds == null) {
                     hypothesisTermIds = collectHypothesisTermIds();
+                    retainTermReferences(hypothesisTermIds);
                 }
                 found = hypothesisTermIds.contains(termId);
             }
             if (!found) {
                 if (valueTermIds == null) {
                     valueTermIds = collectValueTermIds();
+                    retainTermReferences(valueTermIds);
                 }
                 found = valueTermIds.contains(termId);
             }

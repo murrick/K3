@@ -649,6 +649,16 @@ public class User implements IUser {
         mind.getTVars().transaction(null);
         ((LibraryFactory) mind.getLibrary()).transaction(null);
 
+        if (data instanceof org.kanger.interfaces.internal.ICVarInstanceStorage) {
+            try {
+                CanonicalCVarInstance.validateStoredGraph(mind);
+            } catch (Exception failure) {
+                try { data.close(); } catch (Exception closeError) { failure.addSuppressed(closeError); }
+                storage.clear();
+                throw failure;
+            }
+        }
+
         return mind;
     }
 

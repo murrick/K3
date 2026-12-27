@@ -67,6 +67,31 @@ public class Term implements IUnit<Term>, ITerm {
     private Mind mind = null;
     private long nameId = -1;
     private long ruleId = -1;
+    private transient List<TVariable> cvarScope;
+    private List<Long> storedCVarScope;
+
+    protected static void rememberCVarScope(Term declaration, List<TVariable> variables) {
+        declaration.cvarScope = java.util.Collections.unmodifiableList(new ArrayList<>(variables));
+    }
+
+    protected static List<TVariable> readCVarScope(Term declaration) {
+        return declaration.cvarScope;
+    }
+
+    protected static List<Long> scopeReferences(Term declaration) {
+        if (declaration.cvarScope == null) return declaration.storedCVarScope;
+        List<Long> ids = new ArrayList<>();
+        for (TVariable variable : declaration.cvarScope) ids.add(variable.getId());
+        return ids;
+    }
+
+    protected static void restoreScopeReferences(Term declaration, List<Long> ids) {
+        declaration.storedCVarScope = java.util.Collections.unmodifiableList(new ArrayList<>(ids));
+    }
+
+    protected static void restoreInstanceReferences(Term instance, long declaration, List<Long> inputs) {
+        instance.value = new InstanceReferences(declaration, inputs);
+    }
 
     public Term() {
     }
@@ -80,49 +105,84 @@ public class Term implements IUnit<Term>, ITerm {
         construct(str);
     }
 
+    /** A key cannot enter this constructor through literal conversion. */
+    protected Term(Mind mind, long declaration, java.util.List<Long> inputs) {
+        this.mind = mind;
+        this.type = DataType.VOID;
+        this.value = new InstanceReferences(declaration, inputs);
+    }
+
+    protected static boolean hasInstanceKey(ITerm term) {
+        return term instanceof Term && ((Term) term).value instanceof InstanceReferences;
+    }
+
+    private static final class InstanceReferences extends java.util.AbstractList<Long> {
+        private final java.util.List<Long> references;
+
+        InstanceReferences(long declaration, java.util.List<Long> inputs) {
+            references = new java.util.ArrayList<>(inputs.size() + 1);
+            references.add(declaration);
+            references.addAll(inputs);
+        }
+
+        @Override public Long get(int index) { return references.get(index); }
+        @Override public int size() { return references.size(); }
+    }
+
+    private static final int INSTANCE_RECORD = -1;
+
     public ByteBuffer pack() {
         ByteBuffer packet = new ByteBuffer()
                 .putLong(id)
                 .putLong(mindId)
                 .putByte(isDeleted(mind) ? 1 : 0)
-                .putInt(type.ordinal())
+                .putInt(value instanceof InstanceReferences ? INSTANCE_RECORD : type.ordinal())
                 .putInt(hash);
-        switch (type) {
-            case DATE:
-                packet.putLong(((Date) value).getTime());
-                break;
-            case NUMERIC:
-                packet.putDouble((double) value);
-                break;
-            case INTERVAL:
-            case SET:
-                if (value instanceof Collection) {
-                    packet.putByte(1)
-                            .putInt(((Collection) value).size());
-                    for (Term t : (Collection<Term>) value) {
-                        packet.append(t.pack());
+        if (value instanceof InstanceReferences) {
+            List<?> key = (List<?>) value;
+            packet.putInt(key.size());
+            for (Object reference : key) packet.putLong((Long) reference);
+        } else {
+            switch (type) {
+                case DATE:
+                    packet.putLong(((Date) value).getTime());
+                    break;
+                case NUMERIC:
+                    packet.putDouble((double) value);
+                    break;
+                case INTERVAL:
+                case SET:
+                    if (value instanceof Collection) {
+                        packet.putByte(1)
+                                .putInt(((Collection) value).size());
+                        for (Term t : (Collection<Term>) value) {
+                            packet.append(t.pack());
+                        }
+                    } else {
+                        packet.putByte(0)
+                                .putString((String) value);
                     }
-                } else {
-                    packet.putByte(0)
-                            .putString((String) value);
-                }
-                break;
-            case PERIOD:
-            case STRING:
-                packet.putString((String) value);
-                break;
-            case BLOB:
-                packet.putBytes((byte[]) value);
-                break;
-            case TERM:
-                packet.append(((Term) value).pack());
-                break;
+                    break;
+                case PERIOD:
+                case STRING:
+                    packet.putString((String) value);
+                    break;
+                case BLOB:
+                    packet.putBytes((byte[]) value);
+                    break;
+                case TERM:
+                    packet.append(((Term) value).pack());
+                    break;
+            }
         }
         packet.putInt(index);
         if (index > 0) {
             packet.putLong(nameId);
             packet.putLong(ruleId);
             packet.putByte(domini ? 1 : 0);
+            List<Long> scope = scopeReferences(this);
+            packet.putInt(scope == null ? -1 : scope.size());
+            if (scope != null) for (long dependency : scope) packet.putLong(dependency);
         }
         return packet.createMarked();
     }
@@ -133,55 +193,72 @@ public class Term implements IUnit<Term>, ITerm {
         if (packet.getByte() != 0) {
             setDeleted(true, mind);
         }
-        type = DataType.values()[packet.getInt()];
+        int tag = packet.getInt();
+        type = tag == INSTANCE_RECORD ? DataType.VOID : DataType.values()[tag];
         hash = packet.getInt();
-        switch (type) {
-            case DATE:
-                value = new Date(packet.getLong());
-                break;
-            case NUMERIC:
-                value = packet.getDouble();
-                break;
-            case SET:
-            case INTERVAL:
-                if (packet.getByte() != 0) {
-                    value = new ArrayList<Term>();
-                    int cnt = packet.getInt();
-                    for (int i = 0; i < cnt; ++i) {
-                        try {
-                            packet.mark();
-                            Term t = new Term().apply(packet);
-                            ((List<Term>) value).add(t);
-                        } finally {
-                            packet.release();
+        if (tag == INSTANCE_RECORD) {
+            int count = packet.getInt();
+            if (count < 2) throw new IllegalStateException("Invalid scoped witness record");
+            long declaration = packet.getLong();
+            List<Long> inputs = new ArrayList<>();
+            for (int i = 1; i < count; i++) inputs.add(packet.getLong());
+            restoreInstanceReferences(this, declaration, inputs);
+        } else {
+            switch (type) {
+                case DATE:
+                    value = new Date(packet.getLong());
+                    break;
+                case NUMERIC:
+                    value = packet.getDouble();
+                    break;
+                case SET:
+                case INTERVAL:
+                    if (packet.getByte() != 0) {
+                        value = new ArrayList<Term>();
+                        int cnt = packet.getInt();
+                        for (int i = 0; i < cnt; ++i) {
+                            try {
+                                packet.mark();
+                                Term t = new Term().apply(packet);
+                                ((List<Term>) value).add(t);
+                            } finally {
+                                packet.release();
+                            }
                         }
+                    } else {
+                        value = packet.getString();
                     }
-                } else {
+                    break;
+                case PERIOD:
+                case STRING:
                     value = packet.getString();
-                }
-                break;
-            case PERIOD:
-            case STRING:
-                value = packet.getString();
-                break;
-            case BLOB:
-                value = packet.getBytes();
-                break;
-            case TERM:
-                try {
-                    packet.mark();
-                    value = new Term().apply(packet);
-                } finally {
-                    packet.release();
-                }
-                break;
-        }
+                    break;
+                case BLOB:
+                    value = packet.getBytes();
+                    break;
+                case TERM:
+                    try {
+                        packet.mark();
+                        value = new Term().apply(packet);
+                    } finally {
+                        packet.release();
+                    }
+                    break;
+            }
 
+        }
         index = packet.getInt();
         if (index > 0) {
             nameId = packet.getLong();
             ruleId = packet.getLong();
             domini = packet.getByte() > 0;
+            int count = packet.getInt();
+            if (count < -1) throw new IllegalStateException("Invalid compiled witness scope");
+            if (count >= 0) {
+                List<Long> dependencies = new ArrayList<>();
+                for (int i = 0; i < count; i++) dependencies.add(packet.getLong());
+                restoreScopeReferences(this, dependencies);
+            }
         }
         return this;
     }
@@ -367,6 +444,7 @@ public class Term implements IUnit<Term>, ITerm {
     }
 
     public String formatValue() {
+        if (value instanceof InstanceReferences) return "%instance" + value;
         if (type == DataType.INTERVAL) {
             if (value instanceof Collection && ((Collection) value).size() == 2) {
                 return ((Collection) value).toArray()[0].toString()
@@ -423,6 +501,7 @@ public class Term implements IUnit<Term>, ITerm {
 
     @Override
     public int getHash() {
+        if (value instanceof InstanceReferences) return 37 * value.hashCode() + 11;
         if (hash == 0) {
             if (value == null) {
                 hash = 0;
@@ -475,6 +554,10 @@ public class Term implements IUnit<Term>, ITerm {
 
     @Override
     public boolean equalsTo(Term to) {
+        if (value instanceof InstanceReferences || to != null && to.value instanceof InstanceReferences) {
+            return to != null && value instanceof InstanceReferences
+                    && to.value instanceof InstanceReferences && value.equals(to.value);
+        }
         if (type == to.getType() && getHash() == to.getHash()) {
             switch (type) {
                 case BLOB:
@@ -657,6 +740,10 @@ public class Term implements IUnit<Term>, ITerm {
     @Override
     public void setMindId(long mindId) {
         this.mindId = mindId;
+    }
+
+    public long getNameId() {
+        return nameId;
     }
 
     public long getRuleId() {

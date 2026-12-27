@@ -774,6 +774,10 @@ public class Mind implements IMind {
         linker.link(r, logging);
     }
 
+    Map<Rule, List<Rule>> partiallyClosedBranches() {
+        return linker.partiallyClosedBranches();
+    }
+
     public boolean analyze(Rule rule, boolean logging) throws Exception {
         return analyzer.analyze(rule, logging);
     }
@@ -1355,12 +1359,19 @@ public class Mind implements IMind {
         return res;
     }
 
+    private boolean checksScopedWitnesses;
+
+    boolean qualifiesAssertions() {
+        return getQueryPass() == QueryPass.ACCEPT || getQueryPass() == QueryPass.CHECK && checksScopedWitnesses;
+    }
+
     ContextQualification qualifyCurrentContext(boolean logging) throws Exception {
         ContextQualification result;
 
         try (TechnicalMindTransaction tx = TechnicalMindTransaction.begin(this)) {
             Mind m = tx.mind();
             m.setQueryPass(QueryPass.CHECK);
+            m.checksScopedWitnesses = CanonicalCVarInstance.hasScopedWitnesses(this);
             boolean found = false;
             for (IRule rx : m.getRules()) {
                 if (rx.isGenerated()) {
@@ -1636,6 +1647,7 @@ public class Mind implements IMind {
     private void removeResult(Set<IRule> set, boolean logging) throws Exception {
         try (TechnicalMindTransaction tx = TechnicalMindTransaction.begin(this)) {
             Mind m = tx.mind();
+            if (CanonicalCVarInstance.hasScopedWitnesses(this)) m.setQueryPass(QueryPass.ACCEPT);
 
             Set<Long> removedPrimaries = new HashSet<>();
             for (IRule r : set) {

@@ -105,7 +105,7 @@ import java.util.UUID;
  * @see Data
  * @see IData
  */
-public class DB implements IData {
+public class DB implements IData, org.kanger.interfaces.internal.ICVarInstanceStorage {
 
     private static final Object locker = new Object();
     private static final String STORE_SUFFIX = ".store";
