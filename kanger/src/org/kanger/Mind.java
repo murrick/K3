@@ -1376,6 +1376,7 @@ public class Mind implements IMind {
                 m.getLog().add(LogMode.STORAGE, "-------------------------------------------");
             }
 
+            m.expandPrimaries();
             m.link(null, logging);
             boolean collision = m.analyze(null, logging);
             List<ContextQualification.CollisionWitness> witnesses =
@@ -1624,11 +1625,21 @@ public class Mind implements IMind {
         return res;
     }
 
+    private void expandPrimaries() throws Exception {
+        List<Rule> primaries = new ArrayList<>();
+        for (IRule r : getRules()) {
+            if (!r.isQuery() && !r.isDeleted(this) && !rules.isGenerated(r)) primaries.add((Rule) r);
+        }
+        for (Rule primary : primaries) rules.expand(primary);
+    }
+
     private void removeResult(Set<IRule> set, boolean logging) throws Exception {
         try (TechnicalMindTransaction tx = TechnicalMindTransaction.begin(this)) {
             Mind m = tx.mind();
 
+            Set<Long> removedPrimaries = new HashSet<>();
             for (IRule r : set) {
+                if (!rules.isGenerated(r)) removedPrimaries.add(r.getId());
                 ((Rule) r).setDeleted(true, m);
             }
             for (IRule r : m.getRules()) {
@@ -1638,12 +1649,13 @@ public class Mind implements IMind {
                 }
             }
 
+            m.expandPrimaries();
             m.link(null, logging);
             Boolean ar = m.analyze(null, logging);
 
             Set<IRule> success = new HashSet<>();
             for (IRule r : set) {
-                if (r.isDeleted(m)) {
+                if (r.isDeleted(m) || removedPrimaries.contains(r.getId()) && m.rules.isGenerated(r)) {
                     success.add(r);
                 }
             }

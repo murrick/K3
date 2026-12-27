@@ -107,16 +107,12 @@ import java.util.Stack;
  * общую thread-safety mutable Rule graph: lifecycle reservation и composite
  * transaction ordering остаются обязанностью {@link Mind}.</p>
  *
- * <p><strong>Generated-to-primary promotion.</strong> При insert semantics уже
- * существующий generated Rule может стать independent primary Rule без
- * немедленной мутации parent-visible raw object. {@code primaryPromotions}
- * хранит ID намерения, а effective view создаёт transaction-local projection с
- * тем же ID, tree и semantic references, но без generated/query/second/cause
- * состояния. Child typed commit передаёт promotion intent parent factory. Только
- * root {@link #pack()} материализует promotion в raw Rule, после чего
- * {@link #update()} обновляет уже persisted record. Projection не является новой
- * canonical Rule и не получает отдельный ID.</p>
- *
+ * <p><strong>Transactional generated status.</strong> Explicit assertion promotes
+ * a production. Deriving a deleted primary Rule gives its existing ID generated
+ * status. The nearest override wins. Child commit propagates the intent and
+ * the working view; root pack publishes the existing stored flag. Rollback
+ * leaves the parent's raw Rule unchanged.
+
  * <p><strong>Два commit-протокола.</strong> {@link #commit(RuleFactory)} — typed
  * child-to-parent publication: он устраняет structural duplicates, переносит
  * child-owned Rules в parent Mind, объединяет ID indexes и promotion intent и
@@ -222,10 +218,11 @@ public class RuleFactory implements IFactory<IRule> {
      * Transaction-local overrides that make an already canonical generated
      * rule an independent primary rule without mutating the visible parent.
      */
-    private final Set<Long> primaryPromotions = new HashSet<>();
-    private final Map<Long, Rule> promotionViews = new HashMap<>();
-    private final Stack<Set<Long>> promotionStack = new Stack<>();
-    private final Set<Long> appliedPromotions = new HashSet<>();
+    private final Map<Long, Boolean> generatedOverrides = new HashMap<>();
+    private final Map<Long, Rule> statusViews = new HashMap<>();
+    private final Stack<Map<Long, Boolean>> statusStack = new Stack<>();
+    private final Stack<Map<Long, Rule>> statusViewStack = new Stack<>();
+    private final Set<Long> appliedStatuses = new HashSet<>();
 
     public RuleFactory(Mind mind) throws Exception {
         this.mind = mind;
@@ -255,10 +252,11 @@ public class RuleFactory implements IFactory<IRule> {
             termIndexStack.clear();
             domainIndexInitialized = base != null;
 
-            primaryPromotions.clear();
-            promotionViews.clear();
-            promotionStack.clear();
-            appliedPromotions.clear();
+            generatedOverrides.clear();
+            statusViews.clear();
+            statusStack.clear();
+            statusViewStack.clear();
+            appliedStatuses.clear();
             candidateIndex.clear();
         }
     }
@@ -520,9 +518,9 @@ public class RuleFactory implements IFactory<IRule> {
         return false;
     }
 
-    private Set<Long> promotionSnapshot() {
+    private Map<Long, Boolean> statusSnapshot() {
         synchronized (metadataLock) {
-            return new HashSet<>(primaryPromotions);
+            return new HashMap<>(generatedOverrides);
         }
     }
 
@@ -547,11 +545,20 @@ public class RuleFactory implements IFactory<IRule> {
             }
         }
 
-        Set<Long> childPromotions = base.promotionSnapshot();
-        if (!childPromotions.isEmpty()) {
+        Map<Long, Boolean> childStatuses = base.statusSnapshot();
+        if (!childStatuses.isEmpty()) {
             synchronized (metadataLock) {
-                primaryPromotions.addAll(childPromotions);
-                promotionViews.clear();
+                for (Map.Entry<Long, Boolean> status : childStatuses.entrySet()) {
+                    long id = status.getKey();
+                    generatedOverrides.put(id, status.getValue());
+                    Rule childView = base.statusViews.get(id);
+                    statusViews.remove(id);
+                    if (childView != null) {
+                        childView.setMind(mind);
+                        childView.setMindId(mind.getId());
+                        statusViews.put(id, childView);
+                    }
+                }
             }
             action = true;
         }
@@ -578,7 +585,7 @@ public class RuleFactory implements IFactory<IRule> {
         cache.update();
         Set<Long> applied;
         synchronized (metadataLock) {
-            applied = new HashSet<>(appliedPromotions);
+            applied = new HashSet<>(appliedStatuses);
         }
         if (connection != null && !applied.isEmpty()) {
             for (long id : applied) {
@@ -591,7 +598,7 @@ public class RuleFactory implements IFactory<IRule> {
             }
         }
         synchronized (metadataLock) {
-            appliedPromotions.clear();
+            appliedStatuses.clear();
         }
     }
 
@@ -675,19 +682,29 @@ public class RuleFactory implements IFactory<IRule> {
         return effectiveView(getRaw(id));
     }
 
-    private boolean containsPromotion(long id) {
+    private Boolean localGeneratedOverride(long id) {
         synchronized (metadataLock) {
-            return primaryPromotions.contains(id);
+            return generatedOverrides.get(id);
         }
     }
 
+    private Boolean generatedOverride(long id) {
+        for (IMind current = mind; current != null; current = current.getNext()) {
+            Boolean generated = ((RuleFactory) current.getRules()).localGeneratedOverride(id);
+            if (generated != null) return generated;
+        }
+        return null;
+    }
+
     private Rule effectiveView(Rule rule) throws Exception {
-        if (rule == null || !isPromoted(rule.getId())) {
+        if (rule == null) return null;
+        Boolean generated = generatedOverride(rule.getId());
+        if (generated == null) {
             return rule;
         }
         synchronized (metadataLock) {
-            Rule view = promotionViews.get(rule.getId());
-            if (view == null) {
+            Rule view = statusViews.get(rule.getId());
+            if (view == null || view.isGenerated() != generated) {
                 view = new Rule(mind);
                 view.setId(rule.getId());
                 view.setMindId(mind.getId());
@@ -696,7 +713,7 @@ public class RuleFactory implements IFactory<IRule> {
                 }
                 view.setVarIndex(rule.getVarIndex());
                 view.setQuery(false);
-                view.setGenerated(false);
+                view.setGenerated(generated);
                 if (rule.isStored()) {
                     view.setStored(mind);
                 }
@@ -707,10 +724,14 @@ public class RuleFactory implements IFactory<IRule> {
                 for (List<Domain> branch : rule.getTree()) {
                     view.getTree().add(new ArrayList<>(branch));
                 }
+                if (generated && localGeneratedOverride(rule.getId()) == null && parentIndex != null) {
+                    Rule inherited = parentIndex.get(rule.getId());
+                    if (inherited != null) view.getCauses().addAll(inherited.getCauses());
+                }
                 view.getSolves().addAll(rule.getSolves());
                 view.getPredicates().addAll(rule.getPredicates());
                 view.getTerms().addAll(rule.getTerms());
-                promotionViews.put(rule.getId(), view);
+                statusViews.put(rule.getId(), view);
             } else {
                 view.setMind(mind);
             }
@@ -718,41 +739,36 @@ public class RuleFactory implements IFactory<IRule> {
         }
     }
 
-    private boolean isPromoted(long id) {
-        for (IMind current = mind; current != null; current = current.getNext()) {
-            RuleFactory factory = (RuleFactory) current.getRules();
-            if (factory.containsPromotion(id)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     public boolean isPromotedHere(IRule rule) {
-        return rule != null && containsPromotion(rule.getId());
+        return rule != null && Boolean.FALSE.equals(localGeneratedOverride(rule.getId()));
     }
 
     public boolean isGenerated(IRule rule) {
-        return rule != null && !isPromoted(rule.getId()) && ((Rule) rule).isGenerated();
+        if (rule == null) return false;
+        Boolean generated = generatedOverride(rule.getId());
+        return generated != null ? generated : rule.isGenerated();
+    }
+
+    private IRule setGenerated(IRule rule, boolean generated) throws Exception {
+        synchronized (metadataLock) {
+            generatedOverrides.put(rule.getId(), generated);
+            statusViews.remove(rule.getId());
+        }
+        action = true;
+        return get(rule.getId());
     }
 
     private IRule promotePrimary(IRule rule) throws Exception {
-        if (rule != null && isGenerated(rule)) {
-            synchronized (metadataLock) {
-                primaryPromotions.add(rule.getId());
-                promotionViews.remove(rule.getId());
-            }
-            action = true;
-        }
-        return get(rule.getId());
+        return isGenerated(rule) ? setGenerated(rule, false) : get(rule.getId());
     }
 
     public void clear() throws Exception {
         synchronized (metadataLock) {
-            primaryPromotions.clear();
-            promotionViews.clear();
-            promotionStack.clear();
-            appliedPromotions.clear();
+            generatedOverrides.clear();
+            statusViews.clear();
+            statusStack.clear();
+            statusViewStack.clear();
+            appliedStatuses.clear();
             actionStack.clear();
         }
         if (mind.getNext() != null) {
@@ -769,7 +785,8 @@ public class RuleFactory implements IFactory<IRule> {
         synchronized (metadataLock) {
             domainIndexStack.push(copyDomainIndexLocked());
             termIndexStack.push(copyTermIndexLocked());
-            promotionStack.push(new HashSet<>(primaryPromotions));
+            statusStack.push(new HashMap<>(generatedOverrides));
+            statusViewStack.push(new HashMap<>(statusViews));
             candidateIndex.mark();
             actionStack.push(action);
         }
@@ -784,8 +801,9 @@ public class RuleFactory implements IFactory<IRule> {
             if (!termIndexStack.isEmpty()) {
                 termIndexStack.pop();
             }
-            if (!promotionStack.isEmpty()) {
-                promotionStack.pop();
+            if (!statusStack.isEmpty()) {
+                statusStack.pop();
+                statusViewStack.pop();
             }
             candidateIndex.commit();
             if (!actionStack.isEmpty()) {
@@ -807,10 +825,11 @@ public class RuleFactory implements IFactory<IRule> {
                 localTermIndex.putAll(termIndexStack.pop());
                 domainIndexInitialized = true;
             }
-            if (!promotionStack.isEmpty()) {
-                primaryPromotions.clear();
-                primaryPromotions.addAll(promotionStack.pop());
-                promotionViews.clear();
+            if (!statusStack.isEmpty()) {
+                generatedOverrides.clear();
+                generatedOverrides.putAll(statusStack.pop());
+                statusViews.clear();
+                statusViews.putAll(statusViewStack.pop());
             }
             candidateIndex.release();
             if (!actionStack.isEmpty()) {
@@ -833,6 +852,10 @@ public class RuleFactory implements IFactory<IRule> {
                 rule = promotePrimary(rule);
             }
             if (rule.isDeleted(mind)) {
+                if (mind.getQueryPass() != QueryPass.INSERT && !domain.isQuery(mind)
+                        && (!isGenerated(rule) || generatedOverride(rule.getId()) != null)) {
+                    rule = setGenerated(rule, true);
+                }
                 ((Rule) rule).setDeleted(false, mind);
                 action = true;
             }
@@ -973,37 +996,33 @@ public class RuleFactory implements IFactory<IRule> {
         };
     }
 
-    private void applyPromotions() throws Exception {
+    private void applyStatuses() throws Exception {
         if (mind.getNext() != null) {
             return;
         }
-        Set<Long> promotions;
-        synchronized (metadataLock) {
-            if (primaryPromotions.isEmpty()) {
-                return;
-            }
-            promotions = new HashSet<>(primaryPromotions);
-        }
-        for (long id : promotions) {
+        for (Map.Entry<Long, Boolean> status : statusSnapshot().entrySet()) {
+            long id = status.getKey();
             Rule rule = getRaw(id);
             if (rule != null) {
-                rule.setGenerated(false);
+                Rule view = statusViews.get(id);
+                rule.setGenerated(status.getValue());
                 rule.setQuery(false);
                 rule.setSecond(false);
                 rule.getCauses().clear();
+                if (status.getValue() && view != null) rule.getCauses().addAll(view.getCauses());
                 synchronized (metadataLock) {
-                    appliedPromotions.add(id);
+                    appliedStatuses.add(id);
                 }
             }
         }
         synchronized (metadataLock) {
-            primaryPromotions.clear();
-            promotionViews.clear();
+            generatedOverrides.clear();
+            statusViews.clear();
         }
     }
 
     public void pack() throws Exception {
-        applyPromotions();
+        applyStatuses();
         List<Object> toDelete = new ArrayList<>();
         for (Object o : cache) {
             if (((IUnit) o).isDeleted(mind)) {
