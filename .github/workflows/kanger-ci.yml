@@ -53,6 +53,9 @@ jobs:
       - name: C-variable Rule-scope invariant
         run: mvn --batch-mode --no-transfer-progress -Dexec.mainClass=org.kanger.KangerCVarRuleScopeSafetyRunner -Dexec.classpathScope=test exec:java
 
+      - name: Native CVar rollback and DUMB reopen invariant
+        run: mvn --batch-mode --no-transfer-progress -Dexec.mainClass=org.kanger.NativeCVarRollbackRunner -Dexec.args=org.kanger.storage.DB -Dexec.classpathScope=test exec:java
+
       - name: Linker checkpoint balance invariant
         run: mvn --batch-mode --no-transfer-progress -Dexec.mainClass=org.kanger.KangerLinkerCheckpointBalanceSafetyRunner -Dexec.classpathScope=test exec:java
 

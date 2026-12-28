@@ -1,16 +1,15 @@
 schema_version: 3
 repository:
   release_candidate:
-    artifact: "3.7.1"
-    integration_pull_request: 183
-    integration_branch: "maintenance/3.7.1"
-    baseline_release: "release/3.7.0"
-    baseline_commit: "f4241a4670c7d758da41c61247deb3e4815a7c0a"
-    candidate_parent: "ab15ea566eaf99f555435c42b3ee2adc8290bb32"
+    artifact: "3.7.2"
+    integration_branch: "candidate/core-3.7.2"
+    baseline_release: "release/3.7.1"
+    baseline_commit: "e3478c03420898cd8fd81af90013c222704a5e52"
+    candidate_parent: "2a32b7b3b7c15874b19736861a7f8ec44dcc9aa2"
     acceptance: "PENDING_ARCHITECTURAL_APPROVAL"
 product:
   core:
-    release_version: "3.7.1"
+    release_version: "3.7.2"
     compatibility_version: "3.3"
   api:
     version: "1"
@@ -22,14 +21,14 @@ storage:
     experimental_predecessor_format: "0x0103"
     migration: "unsupported"
 distribution:
-  archive: "kanger-core-3.7.1.zip"
-  entrypoint: "java -jar kanger-core-3.7.1.jar -S"
+  archive: "kanger-core-3.7.2.zip"
+  entrypoint: "java -jar kanger-core-3.7.2.jar -S"
   sha_manifest: "SHA256SUMS"
   source_commit_file: "SOURCE_COMMIT"
 qualification:
   local: "mvn clean verify"
   runtime: "scripts/smoke-core-release.sh"
-  ci: "GitHub Actions checks attached to PR #183"
+  ci: "Exact candidate SHA; Java 8 and 21 release qualification"
 release_boundary:
   tag_created: false
   github_release_created: false

@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-version=3.7.1
+version=3.7.2
 commit="$(git rev-parse HEAD)"
 git diff --quiet HEAD
 artifact="target/kanger3-baseline-${version}.jar"

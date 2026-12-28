@@ -91,8 +91,8 @@ class HttpServerTest {
                         .put("result", "OK")
                         .put("version", "legacy"));
 
-        assertEquals("3.7.1", response.getString("version"));
-        assertEquals("3.7.1", response.getString("core_version"));
+        assertEquals("3.7.2", response.getString("version"));
+        assertEquals("3.7.2", response.getString("core_version"));
         assertEquals("1", response.getString("api_version"));
         assertEquals("server-0.18", response.getString("server_version"));
     }

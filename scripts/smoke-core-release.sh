@@ -10,8 +10,8 @@ unzip -q "$archive"
 sha256sum -c SHA256SUMS
 export HOME="$scratch/home"
 unset KANGER_OPTIONS
-jar=kanger-core-3.7.1.jar
-java -Duser.home="$HOME" -jar "$jar" --help | grep -F 'KANGER III, Version 3.7.1'
+jar=kanger-core-3.7.2.jar
+java -Duser.home="$HOME" -jar "$jar" --help | grep -F 'KANGER III, Version 3.7.2'
 
 cat <<'SCENE' | timeout 30 java -Duser.home="$HOME" -jar "$jar" -S > first.log 2>&1
 !@x a(x)->b(9);

@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
 
           expected_branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
-          expected_core_version='3.7.1'
+          expected_core_version='3.7.2'
           test -n "$expected_branch"
 
           mvn --batch-mode --no-transfer-progress -DskipTests clean package
@@ -61,7 +61,7 @@ jobs:
           set -euo pipefail
 
           artifact_branch='develop/3.5.0.6'
-          expected_core_version='3.7.1'
+          expected_core_version='3.7.2'
           mvn --batch-mode --no-transfer-progress \
             -DskipTests \
             -Dkanger.build.branch.override="$artifact_branch" \
@@ -95,7 +95,7 @@ jobs:
           grep -Fxq "branch=${expected_branch}" "$metadata_file"
           grep -Fxq "source.branch=${expected_branch}" "$metadata_file"
           grep -Eq '^date=[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}:[0-9]{2}:[0-9]{2}$' "$metadata_file"
-          grep -Fq 'public static final String PRODUCT_VERSION_S = "3.7.1";' kanger/src/org/kanger/Version.java
+          grep -Fq 'public static final String PRODUCT_VERSION_S = "3.7.2";' kanger/src/org/kanger/Version.java
           grep -Fq 'public static final String VERSION_S = PRODUCT_VERSION_S;' kanger/src/org/kanger/Version.java
           git diff --exit-code -- build.xml kanger/src/org/kanger/Version.java
           test ! -e .build.number

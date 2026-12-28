@@ -6,7 +6,7 @@
 
     <groupId>org.kanger</groupId>
     <artifactId>kanger3-baseline</artifactId>
-    <version>3.7.1</version>
+    <version>3.7.2</version>
     <packaging>jar</packaging>
 
     <name>KANGER III reproducible baseline</name>
