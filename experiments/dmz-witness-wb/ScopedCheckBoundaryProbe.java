@@ -40,7 +40,7 @@ final class ScopedCheckBoundaryProbe {
                 try {
                     ((User) t4.getUser()).setCurrentMind(t4);
                     String label = (staged ? "stage" : "structural compile") + (full ? " + queryCheck" : " + direct CHECK");
-                    System.out.println(label + " donor=T3#" + donor);
+                    System.out.println(label + " T4=" + t4.getId() + " donor=T3#" + donor);
                     if (full) {
                         require(Boolean.TRUE.equals(t4.queryCheck(false)), "full CHECK rejected");
                     } else {
@@ -54,9 +54,9 @@ final class ScopedCheckBoundaryProbe {
                     boolean residual = false;
                     for (var entry : t4.getRules()) {
                         Rule rule = (Rule) entry;
-                        if (rule.isDeleted(t4) || rule.getMindId() != t4.getId()) continue;
+                        if (rule.isDeleted(t4) || !t4.getRules().isGenerated(rule)) continue;
                         String predicate = rule.getDomain().getPredicate(t4).getName(t4);
-                        System.out.println("  T4 #" + rule.getId() + " " + rule.getOrigin()
+                        System.out.println("  visible #" + rule.getId() + " owner=" + rule.getMindId() + " " + rule.getOrigin()
                                 + " Cause=" + rule.getCauses().size());
                         if ("rel".equals(predicate)) residual = true;
                         if ("out".equals(predicate)) {
