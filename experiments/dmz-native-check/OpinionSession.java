@@ -51,7 +51,12 @@ final class OpinionSession {
 
     boolean empty() { return known.isEmpty(); }
 
-    void resetOpinions() {
+    void releaseWitnessCatalog() throws Exception {
+        vocabulary.clearWitnesses();
+    }
+
+    void resetOpinions() throws Exception {
+        releaseWitnessCatalog();
         known.clear();
         active.clear();
         depths.clear();

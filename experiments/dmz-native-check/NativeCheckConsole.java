@@ -38,48 +38,53 @@ public final class NativeCheckConsole {
         OpinionSession session = new OpinionSession(out);
         out.println("step, run, opinions, history, opinion, ask ?..., limits <checks> <depth> <opinions>");
         out.println("Native CHECK | an, x, dmz (multiline, end with .), show, check, reset, exit");
-        for (String line; (line = input.readLine()) != null;) {
-            try {
-                String command = line.trim();
-                var space = new NativeOpinionPass.Space(scene[0], scene[1]);
-                if (command.startsWith("limits ")) {
-                    String[] words = command.split("\\s+");
-                    if (words.length != 4) throw new IllegalArgumentException("limits <checks> <depth> <opinions>");
-                    session.limits(Integer.parseInt(words[1]), Integer.parseInt(words[2]), Integer.parseInt(words[3]));
-                    continue;
-                }
-                if (command.startsWith("ask ")) {
-                    session.ask(space, command.substring(4).trim());
-                    continue;
-                }
-                switch (command) {
-                    case "an" -> scene[0] = readBlock(input);
-                    case "x" -> scene[1] = readBlock(input);
-                    case "dmz" -> {
-                        scene[2] = readBlock(input);
-                        session.resetOpinions();
+        try {
+            for (String line; (line = input.readLine()) != null;) {
+                try {
+                    String command = line.trim();
+                    var space = new NativeOpinionPass.Space(scene[0], scene[1]);
+                    if (command.startsWith("limits ")) {
+                        String[] words = command.split("\\s+");
+                        if (words.length != 4) throw new IllegalArgumentException("limits <checks> <depth> <opinions>");
+                        session.limits(Integer.parseInt(words[1]), Integer.parseInt(words[2]), Integer.parseInt(words[3]));
+                        continue;
                     }
-                    case "opinion" -> session.seed(space, readBlock(input));
-                    case "opinions" -> session.show(space);
-                    case "history" -> session.history();
-                    case "step", "run" -> {
-                        if (session.empty()) session.seed(space, scene[2]);
-                        if (!session.empty()) session.step(space, command.equals("run"));
+                    if (command.startsWith("ask ")) {
+                        session.ask(space, command.substring(4).trim());
+                        continue;
                     }
-                    case "show" -> inspect(scene, false, out);
-                    case "check" -> inspect(scene, true, out);
-                    case "reset" -> {
-                        scene = new String[]{"", "", ""};
-                        session = new OpinionSession(out);
-                        out.println("RESET");
+                    switch (command) {
+                        case "an" -> scene[0] = readBlock(input);
+                        case "x" -> scene[1] = readBlock(input);
+                        case "dmz" -> {
+                            scene[2] = readBlock(input);
+                            session.resetOpinions();
+                        }
+                        case "opinion" -> session.seed(space, readBlock(input));
+                        case "opinions" -> session.show(space);
+                        case "history" -> session.history();
+                        case "step", "run" -> {
+                            if (session.empty()) session.seed(space, scene[2]);
+                            if (!session.empty()) session.step(space, command.equals("run"));
+                        }
+                        case "show" -> inspect(scene, false, out);
+                        case "check" -> inspect(scene, true, out);
+                        case "reset" -> {
+                            scene = new String[]{"", "", ""};
+                            session.releaseWitnessCatalog();
+                            session = new OpinionSession(out);
+                            out.println("RESET");
+                        }
+                        case "exit" -> { return; }
+                        case "" -> { }
+                        default -> out.println("Unknown command. Use an, x, dmz, show, check, reset or exit.");
                     }
-                    case "exit" -> { return; }
-                    case "" -> { }
-                    default -> out.println("Unknown command. Use an, x, dmz, show, check, reset or exit.");
+                } catch (Exception failure) {
+                    out.println("ERROR " + failure.getClass().getSimpleName() + ": " + failure.getMessage());
                 }
-            } catch (Exception failure) {
-                out.println("ERROR " + failure.getClass().getSimpleName() + ": " + failure.getMessage());
             }
+        } finally {
+            session.releaseWitnessCatalog();
         }
     }
 

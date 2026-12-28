@@ -26,7 +26,8 @@ import org.kanger.units.Rule;
 /** The native objects are inspected within the lifetime of a CHECK overlay. */
 final class NativeOpinionPass implements AutoCloseable {
     record Space(String an, String x) {}
-    record Fact(int atom, boolean sign, String source) {
+    record Fact(long atom, boolean sign, String source) {
+        boolean witness() { return atom < 0; }
         @Override public String toString() { return source; }
     }
     record Group(String rule, List<Fact> required, List<String> fixedDonors) {}
@@ -84,6 +85,41 @@ final class NativeOpinionPass implements AutoCloseable {
         private final List<Atom> atoms = new ArrayList<>();
 
         private final Map<Fact, SentenceProjection.Assertion> snapshots = new LinkedHashMap<>();
+        private final Map<Long, Fact> witnessFacts = new LinkedHashMap<>();
+        private Mind catalogRoot;
+        private Mind witnessCatalog;
+
+        void clearWitnesses() throws Exception {
+            if (witnessCatalog == null) return;
+            catalogRoot.discardEphemeral(witnessCatalog);
+            snapshots.keySet().removeIf(Fact::witness);
+            witnessFacts.clear();
+            witnessCatalog = null;
+            catalogRoot = null;
+        }
+
+        private Fact resolveWitness(Rule rule, Mind mind) throws Exception {
+            SentenceProjection.Assertion detached;
+            try {
+                detached = SentenceProjection.extract(mind, rule.getId());
+            } catch (IllegalArgumentException failure) {
+                throw new Unsupported("unsupported witness assertion #" + rule.getId() + ": " + failure.getMessage());
+            }
+            if (witnessCatalog == null) {
+                catalogRoot = new Mind(new User());
+                witnessCatalog = Mind.ephemeralChild(catalogRoot);
+            }
+            long id = SentenceProjection.stage(witnessCatalog, List.of(detached)).get(0);
+            Fact fact = witnessFacts.get(id);
+            if (fact == null) {
+                Rule canonical = witnessCatalog.getRules().get(id);
+                // Negative handles are reserved for native catalog Rule IDs.
+                fact = new Fact(-1 - id, canonical.getDomain().isAntc(), canonical.getOrigin());
+                witnessFacts.put(id, fact);
+                snapshots.put(fact, detached);
+            }
+            return fact;
+        }
 
         Rule project(Fact fact, Mind target) throws Exception {
             return project(List.of(fact), target).get(0);
@@ -103,8 +139,11 @@ final class NativeOpinionPass implements AutoCloseable {
         }
 
         Fact resolve(Rule rule, Mind mind) throws Exception {
-            if (!rule.isStored() || rule.isQuery() || rule.getTree().size() != 1
-                    || rule.getTree().get(0).size() != 1 || !rule.getDomain().isComplete())
+            if (rule.isQuery() || rule.getTree().size() != 1
+                    || rule.getTree().get(0).size() != 1)
+                throw new Unsupported("non-ground assertion #" + rule.getId());
+            if (hasWitness(rule, mind)) return resolveWitness(rule, mind);
+            if (!rule.isStored() || !rule.getDomain().isComplete())
                 throw new Unsupported("non-ground assertion #" + rule.getId());
             var ground = TerminalSupportCapture.Ground.capture(rule.getDomain(), mind);
             if (ground == null) throw new Unsupported("dependent witness or unsupported value #" + rule.getId());
@@ -235,6 +274,15 @@ final class NativeOpinionPass implements AutoCloseable {
         return rules;
     }
 
+    private static boolean hasWitness(Rule rule, Mind mind) throws Exception {
+        for (var argument : rule.getDomain().getArguments()) {
+            if (argument.getType() != org.kanger.enums.ArgumentType.TERM) continue;
+            ITerm value = argument.getValue(mind);
+            if (value != null && value.isCVariable()) return true;
+        }
+        return false;
+    }
+
     private static void nativeProfile(Mind mind) throws Exception {
         if (CanonicalCVarInstance.hasScopedWitnesses(mind))
             throw new Unsupported("dependent witness profile");
@@ -271,6 +319,7 @@ final class NativeOpinionPass implements AutoCloseable {
         Map<Long, Fact> movable = new LinkedHashMap<>();
         Map<Fact, Rule> byFact = new LinkedHashMap<>();
         Set<Fact> products = new LinkedHashSet<>();
+        List<Rule> nativeProducts = new ArrayList<>();
         Set<Pair> pairs = new LinkedHashSet<>();
         Set<Fact> blocked = new LinkedHashSet<>();
         boolean fixedConflict = false;
@@ -284,15 +333,27 @@ final class NativeOpinionPass implements AutoCloseable {
                 if (rule.isQuery()) throw new Unsupported("query record #" + rule.getId());
                 Fact fact = vocabulary.resolve(rule, work);
                 movable.put(rule.getId(), fact);
-                if (byFact.putIfAbsent(fact, rule) != null)
+                if (byFact.putIfAbsent(fact, rule) != null && !fact.witness())
                     throw new Unsupported("duplicate native literal " + fact);
-                if (!before.contains(rule.getId())) products.add(fact);
+                if (!before.contains(rule.getId())) {
+                    products.add(fact);
+                    nativeProducts.add(rule);
+                }
             }
             for (Fact fact : input)
                 if (!byFact.containsKey(fact) && !fixed.contains(fact))
                     throw new Unsupported("input disappeared in native CHECK " + fact);
             out.println("P " + products + " Solutions=" + work.getSolutions().size() + " Values=" + work.getValues().size());
-            for (Fact product : products) dumpCauses(byFact.get(product), work, new HashSet<>(), "  ");
+            boolean witnessPass = movable.values().stream().anyMatch(Fact::witness)
+                    || fixed.stream().anyMatch(Fact::witness);
+            for (Rule product : nativeProducts) {
+                if (witnessPass) out.println("  NATIVE #" + product.getId() + " " + floor(product, work)
+                        + " " + product.getDomain().toString(work));
+                dumpCauses(product, work, new HashSet<>(), "  ");
+            }
+            if (witnessPass && (conflict || !capture.snapshot().isEmpty()
+                    || !capture.branchClosureSnapshot().isEmpty()))
+                throw new Unsupported("witness collision outside W-B");
             if (!capture.branchClosureSnapshot().isEmpty()) {
                 for (var group : capture.branchClosureSnapshot())
                     out.println("GROUP " + group.getLeft() + " <> " + group.getRight());
@@ -457,7 +518,7 @@ final class NativeOpinionPass implements AutoCloseable {
 
     static boolean opposite(Fact a, Fact b) { return a.atom == b.atom && a.sign != b.sign; }
     static boolean contradicts(Collection<Fact> facts) {
-        Map<Integer, Boolean> signs = new java.util.HashMap<>();
+        Map<Long, Boolean> signs = new java.util.HashMap<>();
         for (Fact fact : facts) {
             Boolean previous = signs.putIfAbsent(fact.atom, fact.sign);
             if (previous != null && previous != fact.sign) return true;

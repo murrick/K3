@@ -11,6 +11,7 @@ case "${1:-console}" in
     projection) main=ProjectionControl ;;
     projection-boundary) main=ProjectionBoundaryProbe ;;
     residue) main=ResidueQualification ;;
+    witness-runtime) main=WitnessRuntimeQualification ;;
     automate|automate-historical)
         main=NativeCheckConsole
         dest=$(realpath -m "${2:?Usage: bash run.sh automate OUTPUT_DIRECTORY}")
