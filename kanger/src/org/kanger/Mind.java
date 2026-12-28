@@ -1763,6 +1763,35 @@ public class Mind implements IMind {
         return pass == QueryPass.ACCEPT || pass == QueryPass.CHECK && checksScopedWitnesses;
     }
 
+    /**
+     * Incrementally checks a caller-owned disposable overlay in place.
+     * The caller observes this Mind before discarding it.
+     */
+    boolean checkEphemeralOverlay(boolean logging) throws Exception {
+        synchronized (locker) {
+            if (isStorageUsed()) {
+                throw new IllegalArgumentException("in-memory CHECK overlay required");
+            }
+            if (next == null || terms == next.getTerms() || predicates == next.getPredicates()) {
+                throw new IllegalArgumentException("private CHECK overlay required");
+            }
+            if (hasPendingTransactions()) {
+                throw new IllegalArgumentException("quiescent CHECK overlay required");
+            }
+            QueryPass previousPass = getQueryPass();
+            boolean previousScope = checksScopedWitnesses;
+            try {
+                checksScopedWitnesses = CanonicalCVarInstance.hasScopedWitnesses(this);
+                setQueryPass(QueryPass.CHECK);
+                link(null, logging);
+                return analyze(null, logging);
+            } finally {
+                checksScopedWitnesses = previousScope;
+                setQueryPass(previousPass);
+            }
+        }
+    }
+
     ContextQualification qualifyCurrentContext(boolean logging) throws Exception {
         boolean scopedWitnesses = CanonicalCVarInstance.hasScopedWitnesses(this);
         return qualifyCurrentContext(logging, QueryPass.CHECK, scopedWitnesses);

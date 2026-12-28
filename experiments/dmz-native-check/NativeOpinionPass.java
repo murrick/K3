@@ -15,7 +15,6 @@ import java.util.TreeMap;
 import org.kanger.compiler.Compiller;
 import org.kanger.compiler.Parser;
 import org.kanger.compiler.Token;
-import org.kanger.enums.QueryPass;
 import org.kanger.enums.Tools;
 import org.kanger.interfaces.ICause;
 import org.kanger.interfaces.IRule;
@@ -275,10 +274,8 @@ final class NativeOpinionPass implements AutoCloseable {
         Set<Pair> pairs = new LinkedHashSet<>();
         Set<Fact> blocked = new LinkedHashSet<>();
         boolean fixedConflict = false;
-        work.setQueryPass(QueryPass.CHECK);
         try (CollisionProofCapture capture = CollisionProofCapture.begin()) {
-            work.link(null, false);
-            boolean conflict = work.analyze(null, false);
+            boolean conflict = work.checkEphemeralOverlay(false);
             Map<Long, Rule> rules = visible(work);
             for (Rule rule : rules.values()) {
                 if (fixedIds.contains(rule.getId())) continue;
