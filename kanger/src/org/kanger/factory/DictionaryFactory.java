@@ -276,7 +276,17 @@ public class DictionaryFactory implements IFactory<ITerm> {
         if (parent != null) {
             mind.linkCVar(parent, t);
         }
+        if (parent == null && r instanceof Rule) {
+            ((Rule) r).getMind().recordProvisionalCVar((Term) t);
+        }
         return t;
+    }
+
+    /** Remove an uncommitted CVar from this dictionary's native indexes. */
+    public synchronized void discardProvisionalCVar(long id) throws Exception {
+        IStep predecessor = ((Escalera) cache).discardProvisional(id);
+        if (top != null && top.getId() == id) top = predecessor;
+        packCandidates.remove(id);
     }
 
     public Term get(long id) throws Exception {

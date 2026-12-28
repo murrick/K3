@@ -135,6 +135,8 @@ final class CanonicalCVarInstance {
         Term existing = mind.getTerms().find(candidate);
         if (existing != null && !existing.isDeleted(mind)) return existing;
         candidate.setIndex(mind.getTerms().nextVarIndex());
-        return (Term) mind.getTerms().add(candidate);
+        Term registered = (Term) mind.getTerms().add(candidate);
+        if (registered == candidate) mind.recordProvisionalCVar(registered);
+        return registered;
     }
 }

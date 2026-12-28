@@ -268,7 +268,7 @@ public class Escalera implements ICache {
         return step == null ? null : step.getData(mind);
     }
 
-    private void deleteOne(long id) throws Exception {
+    private void deleteOne(long id, boolean persistent) throws Exception {
         ensureIndex();
         IStep target = indexedStep(id);
         if (target == null) {
@@ -302,16 +302,33 @@ public class Escalera implements ICache {
         removeIndexedStep(id, target);
         indexedRoot = root;
 
-        if (mind.isStorageUsed()) {
+        if (persistent && mind.isStorageUsed()) {
             synchronized (((User) mind.getUser()).getStorage(schema)) {
                 ((User) mind.getUser()).getStorage(schema).delete(id);
             }
         }
     }
 
+    /**
+     * Unlink a provisional in-memory entry without touching the backing store.
+     * Return its newer neighbour so a factory can repair its splice anchor.
+     */
+    public IStep discardProvisional(long id) throws Exception {
+        ensureIndex();
+        IStep target = indexedStep(id);
+        if (target == null) return null;
+        Long predecessorId = predecessorById.get(id);
+        IStep predecessor = predecessorId == null ? null : indexedStep(predecessorId);
+        if (target instanceof Sapato || predecessor instanceof Sapato) {
+            throw new IllegalStateException("Cannot discard a persistent cache entry");
+        }
+        deleteOne(id, false);
+        return predecessor;
+    }
+
     @Override
     public void delete(long id) throws Exception {
-        deleteOne(id);
+        deleteOne(id, true);
     }
 
     @Override
@@ -324,7 +341,7 @@ public class Escalera implements ICache {
             LinkedHashSet<Long> unique = new LinkedHashSet<>(ids);
             for (Long id : unique) {
                 if (id != null) {
-                    deleteOne(id);
+                    deleteOne(id, true);
                 }
             }
             return;
