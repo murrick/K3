@@ -489,6 +489,7 @@ public class Mind implements IMind {
                         }
 
                         if (settleRejectedChild) {
+                            settleProvisionalCVars(child, false);
                             boolean rootQuiescent = finishTransactionReservationLocked();
                             reservationFinished = true;
                             try {
@@ -508,6 +509,7 @@ public class Mind implements IMind {
                 }
 
                 inheritRevisionDescription(child);
+                settleProvisionalCVars(child, true);
                 boolean rootQuiescent = finishTransactionReservationLocked();
                 reservationFinished = true;
                 try {
@@ -535,7 +537,11 @@ public class Mind implements IMind {
                 }
                 if (!reservationFinished) {
                     try {
-                        finishFailedTransactionLocked();
+                        try {
+                            if (!factoriesCompleted) settleProvisionalCVars(child, false);
+                        } finally {
+                            finishFailedTransactionLocked();
+                        }
                     } catch (Throwable finishFailure) {
                         propagated.addSuppressed(finishFailure);
                     }
@@ -741,6 +747,38 @@ public class Mind implements IMind {
         user.flush();
     }
 
+    // Native children share the canonical dictionary, but Rule publication
+    // remains transactional. Track only fresh CVar objects for this frame.
+    private final List<Term> provisionalCVars = new ArrayList<>();
+
+    public void recordProvisionalCVar(Term term) {
+        if (next != null) provisionalCVars.add(term);
+    }
+
+    private void settleProvisionalCVars(Mind child, boolean commit) throws Exception {
+        if (child.provisionalCVars.isEmpty() || terms != child.terms) return;
+        Set<Long> discarded = new HashSet<>();
+        for (Term term : child.provisionalCVars) {
+            boolean remove;
+            if (CanonicalCVarInstance.isCarrier(term)) {
+                // A carrier for a live declaration can already have been
+                // reused by another frame. Remove only broken references.
+                List<?> key = (List<?>) term.getValue();
+                remove = key.stream().anyMatch(discarded::contains);
+            } else {
+                remove = !commit || rules.get(term.getRuleId()) == null;
+            }
+            if (remove) {
+                terms.discardProvisionalCVar(term.getId());
+                unlinkCVar(term);
+                discarded.add(term.getId());
+            } else if (next != null) {
+                provisionalCVars.add(term);
+            }
+        }
+        child.provisionalCVars.clear();
+    }
+
     @Override
     public void release(IMind m) throws Exception {
         synchronized (locker) {
@@ -761,6 +799,7 @@ public class Mind implements IMind {
             if (checkpoint != null && user.getData() instanceof IContextFederation) {
                 ((IContextFederation) user.getData()).restoreConnections(checkpoint);
             }
+            settleProvisionalCVars((Mind) m, false);
             finishTransactionLocked();
         }
     }
@@ -781,12 +820,14 @@ public class Mind implements IMind {
                     "ephemeral Mind must not be null");
         }
         synchronized (locker) {
+            settleProvisionalCVars((Mind) m, false);
             finishTransactionLocked();
         }
     }
 
     protected void clearMind() throws Exception {
         synchronized (locker) {
+            provisionalCVars.clear();
             terms.clear();
             predicates.clear();
             library.clear();
