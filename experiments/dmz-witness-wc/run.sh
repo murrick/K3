@@ -7,6 +7,6 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/core" "$work/classes" "$work/home"
 git -C "$repo" archive HEAD kanger/src | tar -x -C "$work/core"
 find "$work/core/kanger/src" -name '*.java' -print > "$work/sources"
-javac -encoding UTF-8 -d "$work/classes" @"$work/sources" "$here/NativePairCauseDiagnostic.java" "$here/../dmz-native-check/NativeOpinionPass.java"
+javac -encoding UTF-8 -d "$work/classes" @"$work/sources" "$here/NativePairCauseDiagnostic.java" "$here/../dmz-native-check/"{NativeOpinionPass,PassObservation,NativeSeparation}.java
 cd "$work"
 java -Duser.home="$work/home" -cp "$work/classes" org.kanger.NativePairCauseDiagnostic

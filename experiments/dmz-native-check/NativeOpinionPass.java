@@ -74,7 +74,12 @@ final class NativeOpinionPass implements AutoCloseable {
     record Pair(Fact first, Fact second) {}
     record Choice(Fact root, Set<Fact> members) {}
     record Row(Choice first, Choice second) {}
-    record Result(Set<Fact> next, List<Row> rows, Residue residue, Set<Fact> blocked, String status) {}
+    record Result(Set<Fact> next, List<Row> rows, Residue residue, Set<Fact> blocked, String status,
+                  NativeSeparation nativeSeparation) {
+        Result(Set<Fact> next, List<Row> rows, Residue residue, Set<Fact> blocked, String status) {
+            this(next, rows, residue, blocked, status, null);
+        }
+    }
     static final class Unsupported extends Exception {
         Unsupported(String message) { super(message); }
     }
@@ -326,6 +331,9 @@ final class NativeOpinionPass implements AutoCloseable {
         try (CollisionProofCapture capture = CollisionProofCapture.begin()) {
             boolean conflict = work.checkEphemeralOverlay(false);
             Map<Long, Rule> rules = visible(work);
+            if ((conflict || !capture.branchClosureSnapshot().isEmpty()) && includesWitness(work, rules.values())) {
+                return separateWitnesses(work, capture, conflict, before);
+            }
             for (Rule rule : rules.values()) {
                 if (fixedIds.contains(rule.getId())) continue;
                 if (!before.contains(rule.getId()) && (!rule.isGenerated() || rule.getMindId() != work.getId()))
@@ -351,9 +359,6 @@ final class NativeOpinionPass implements AutoCloseable {
                         + " " + product.getDomain().toString(work));
                 dumpCauses(product, work, new HashSet<>(), "  ");
             }
-            if (witnessPass && (conflict || !capture.snapshot().isEmpty()
-                    || !capture.branchClosureSnapshot().isEmpty()))
-                throw new Unsupported("witness collision outside W-B");
             if (!capture.branchClosureSnapshot().isEmpty()) {
                 for (var group : capture.branchClosureSnapshot())
                     out.println("GROUP " + group.getLeft() + " <> " + group.getRight());
@@ -450,6 +455,31 @@ final class NativeOpinionPass implements AutoCloseable {
         }
         Residue residue = new Residue(freeze(common), freeze(candidates), Map.copyOf(graph), freeze(asserted));
         return new Result(Set.of(), List.copyOf(rows), residue, freeze(blocked), "SEPARATED");
+    }
+
+    private static boolean includesWitness(Mind work, Collection<Rule> rules) throws Exception {
+        if (CanonicalCVarInstance.hasScopedWitnesses(work)) return true;
+        for (Rule rule : rules) {
+            if (rule.getTree().size() == 1 && rule.getTree().get(0).size() == 1 && hasWitness(rule, work))
+                return true;
+        }
+        return false;
+    }
+
+    private Result separateWitnesses(Mind work, CollisionProofCapture capture, boolean conflict, Set<Long> before)
+            throws Exception {
+        try {
+            var boundary = new PassObservation.Boundary(fixedIds, before);
+            var separation = PassObservation.separate(work, capture, conflict, vocabulary, boundary);
+            separation.dump(out);
+            String status = "SEPARATED native; continuation blocked";
+            return new Result(Set.of(), List.of(), Residue.empty(), Set.of(), status, separation);
+        } catch (Exception failure) {
+            String detail = failure instanceof Unsupported ? failure.getMessage()
+                    : failure.getClass().getSimpleName() + ": " + failure.getMessage();
+            return new Result(Set.of(), List.of(), Residue.empty(), Set.of(),
+                    "UNSUPPORTED " + detail + "; continuation blocked");
+        }
     }
 
     private void requireMovable(IRule endpoint, Map<Long, Fact> movable, Set<Fact> required) throws Unsupported {

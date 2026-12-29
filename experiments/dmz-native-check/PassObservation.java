@@ -76,6 +76,18 @@ record PassObservation(
     /** Captures the already completed CHECK while its T4 is still open. */
     static PassObservation capture(Mind work, CollisionProofCapture capture, boolean collision,
             NativeOpinionPass.Vocabulary vocabulary, Boundary boundary) throws Exception {
+        return captureNative(work, capture, collision, boundary).withFacts(work, vocabulary);
+    }
+
+    static NativeSeparation separate(Mind work, CollisionProofCapture capture, boolean collision,
+            NativeOpinionPass.Vocabulary vocabulary, Boundary boundary) throws Exception {
+        PassObservation nativeGraph = captureNative(work, capture, collision, boundary);
+        NativeSeparation separation = NativeSeparation.build(nativeGraph);
+        return new NativeSeparation(nativeGraph.withFacts(work, vocabulary), separation.rows(), separation.areas());
+    }
+
+    private static PassObservation captureNative(Mind work, CollisionProofCapture capture, boolean collision,
+            Boundary boundary) throws Exception {
         int grouped = capture.branchClosureSnapshot().size();
         if (grouped != 0) {
             throw new NativeOpinionPass.Unsupported("grouped native collision: " + grouped
@@ -123,15 +135,22 @@ record PassObservation(
                     new NativeRule(rule.getOrigin(), boundary.membership(rule.getId()), kind, causes));
         }
 
-        // Catalog only the native assertion records eligible for detached projection.
+        return new PassObservation(scope, work.getId(), rules, pairs, Map.of());
+    }
+
+    private PassObservation withFacts(Mind work, NativeOpinionPass.Vocabulary vocabulary) throws Exception {
+        // Only transportable atomic records belong to the detached catalog.
         Map<NativeEndpoint, NativeOpinionPass.Fact> facts = new LinkedHashMap<>();
-        for (Rule rule : live) {
-            if (rule.isStored() && !rule.isQuery() && rule.getTree().size() == 1
-                    && rule.getTree().get(0).size() == 1) {
-                facts.put(address(addresses, rule.getId()), vocabulary.resolve(rule, work));
-            }
+        for (IRule entry : work.getRules()) {
+            Rule rule = (Rule) entry;
+            if (rule.isDeleted(work) || !rule.isStored() || rule.isQuery()
+                    || rule.getTree().size() != 1 || rule.getTree().get(0).size() != 1) continue;
+            var endpoint = new NativeEndpoint(scope, rule.getMindId(), rule.getId());
+            if (!rules.containsKey(endpoint))
+                throw new NativeOpinionPass.Unsupported("Rule changed before detached projection #" + rule.getId());
+            facts.put(endpoint, vocabulary.resolve(rule, work));
         }
-        return new PassObservation(scope, work.getId(), rules, pairs, facts);
+        return new PassObservation(scope, workMindId, rules, pairs, facts);
     }
 
     private static NativeEndpoint address(Map<Long, NativeEndpoint> addresses, long id)
