@@ -331,7 +331,9 @@ final class NativeOpinionPass implements AutoCloseable {
         try (CollisionProofCapture capture = CollisionProofCapture.begin()) {
             boolean conflict = work.checkEphemeralOverlay(false);
             Map<Long, Rule> rules = visible(work);
-            if ((conflict || !capture.branchClosureSnapshot().isEmpty()) && includesWitness(work, rules.values())) {
+            boolean collisionObserved = conflict || !capture.branchClosureSnapshot().isEmpty()
+                    || !capture.snapshot().isEmpty();
+            if (collisionObserved && includesWitness(work, rules.values())) {
                 return separateWitnesses(work, capture, conflict, before);
             }
             for (Rule rule : rules.values()) {
