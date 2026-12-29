@@ -17,7 +17,7 @@ import org.kanger.PassObservation.RuleKind;
 
 /** Frozen native areas pending qualification of witness continuation. */
 record NativeSeparation(PassObservation observation, List<Row> rows,
-                        Map<NativeEndpoint, Area> areas) {
+                        Map<NativeEndpoint, Area> areas, NativeResidue residue) {
     enum Kind { INTERNAL, CROSS, OLD, FIXED }
     record Row(NativePair pair, Kind kind) {}
     enum Stop { ROOT_ANTIPODE, FIXED_BOUNDARY }
@@ -67,7 +67,8 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
                     areas.computeIfAbsent(root, endpoint -> area(observation, endpoint, fixedBlocked));
             }
         }
-        return new NativeSeparation(observation, rows, areas);
+        return new NativeSeparation(observation, rows, areas,
+                NativeResidue.distribute(observation, rows, areas, fixedBlocked));
     }
 
     private static Area area(PassObservation observation, NativeEndpoint root, Set<NativeEndpoint> fixedBlocked) {
@@ -98,24 +99,7 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
             }
         }
 
-        // Record grounding only within this area. Cycles without a retained
-        // primary or fixed anchor cannot prove themselves.
-        Set<NativeEndpoint> grounded = new HashSet<>();
-        nodes.forEach((endpoint, rule) -> {
-            if (rule.membership() == Membership.FIXED || rule.kind() == RuleKind.PRIMARY)
-                grounded.add(endpoint);
-        });
-        boolean changed;
-        do {
-            changed = false;
-            for (NativeEndpoint member : members) {
-                if (!grounded.contains(member) && nodes.get(member).causes().stream()
-                        .anyMatch(cause -> present(cause, grounded))) {
-                    grounded.add(member);
-                    changed = true;
-                }
-            }
-        } while (changed);
+        Set<NativeEndpoint> grounded = grounded(nodes);
         Map<NativeEndpoint, List<Group>> groups = new LinkedHashMap<>();
         for (NativeEndpoint member : members) {
             var causes = nodes.get(member).causes();
@@ -125,6 +109,27 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
         List<NativePair> unresolvedPairs = observation.pairs().stream()
                 .filter(pair -> nodes.containsKey(pair.left()) && nodes.containsKey(pair.right())).toList();
         return new Area(root, nodes, stopped, members, groups, unresolvedPairs);
+    }
+
+    /** Closure of registered support groups over the records allowed in one selection. */
+    static Set<NativeEndpoint> grounded(Map<NativeEndpoint, NativeRule> nodes) {
+        Set<NativeEndpoint> grounded = new HashSet<>();
+        nodes.forEach((endpoint, rule) -> {
+            if (rule.membership() == Membership.FIXED || rule.kind() == RuleKind.PRIMARY)
+                grounded.add(endpoint);
+        });
+        boolean changed;
+        do {
+            changed = false;
+            for (NativeEndpoint member : nodes.keySet()) {
+                if (!grounded.contains(member) && nodes.get(member).causes().stream()
+                        .anyMatch(cause -> present(cause, grounded))) {
+                    grounded.add(member);
+                    changed = true;
+                }
+            }
+        } while (changed);
+        return grounded;
     }
 
     private static boolean present(NativeCause cause, Set<NativeEndpoint> addresses) {
@@ -156,6 +161,7 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
                     out.println("NATIVE OUTSIDE AREAS");
                     dumpRule(out, row.getKey(), row.getValue());
                 });
+        residue.dump(out);
         Map<String, List<String>> byFact = new TreeMap<>();
         for (var entry : observation.facts().entrySet()) {
             if (observation.rules().get(entry.getKey()).membership() == Membership.FIXED) continue;

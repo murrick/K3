@@ -14,6 +14,7 @@ case "${1:-console}" in
     witness-runtime) main=WitnessRuntimeQualification ;;
     native-separation) main=NativeSeparationQualification ;;
     native-cut) main=NativeCutQualification ;;
+    native-residue) main=NativeResidueQualification ;;
     automate|automate-historical)
         main=NativeCheckConsole
         dest=$(realpath -m "${2:?Usage: bash run.sh automate OUTPUT_DIRECTORY}")

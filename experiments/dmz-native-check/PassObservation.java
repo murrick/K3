@@ -83,7 +83,8 @@ record PassObservation(
             NativeOpinionPass.Vocabulary vocabulary, Boundary boundary) throws Exception {
         PassObservation nativeGraph = captureNative(work, capture, collision, boundary);
         NativeSeparation separation = NativeSeparation.build(nativeGraph);
-        return new NativeSeparation(nativeGraph.withFacts(work, vocabulary), separation.rows(), separation.areas());
+        return new NativeSeparation(nativeGraph.withFacts(work, vocabulary), separation.rows(), separation.areas(),
+                separation.residue());
     }
 
     private static PassObservation captureNative(Mind work, CollisionProofCapture capture, boolean collision,
