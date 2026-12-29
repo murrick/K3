@@ -136,7 +136,7 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
         return addresses.contains(cause.basis()) && addresses.containsAll(cause.donors());
     }
 
-    void dump(PrintStream out) {
+    void dump(PrintStream out, boolean diagnostic) throws Exception {
         for (Row row : rows)
             out.println("NATIVE PAIR " + row.kind() + " " + address(row.pair().left())
                     + " <> " + address(row.pair().right()));
@@ -161,7 +161,7 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
                     out.println("NATIVE OUTSIDE AREAS");
                     dumpRule(out, row.getKey(), row.getValue());
                 });
-        residue.dump(out);
+        if (diagnostic) residue.dump(out);
         Map<String, List<String>> byFact = new TreeMap<>();
         for (var entry : observation.facts().entrySet()) {
             if (observation.rules().get(entry.getKey()).membership() == Membership.FIXED) continue;

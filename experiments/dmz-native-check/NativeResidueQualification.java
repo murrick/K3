@@ -28,7 +28,6 @@ final class NativeResidueQualification {
         cycles(alternatives);
         multiplePairs();
         fixedBoundary();
-        guardedConsole();
         System.out.println("WC_NATIVE_RESIDUE_QUALIFICATION_PASS");
     }
 
@@ -70,7 +69,7 @@ final class NativeResidueQualification {
         System.out.println("REAL NATIVE P AND INHERITED D RESIDUE PASS");
     }
 
-    private static void jointAlternatives(NativeSeparation plan) {
+    private static void jointAlternatives(NativeSeparation plan) throws Exception {
         var obs = plan.observation();
         var or = byOrigin(obs, "!o(u);");
         var and = byOrigin(obs, "!joint(u);");
@@ -134,16 +133,6 @@ final class NativeResidueQualification {
                     "FIXED-blocked node escaped or fixed support was lost");
         }
         System.out.println("FIXED-ONLY REJECTION AND MIXED FIXED SUPPORT PASS");
-    }
-
-    private static void guardedConsole() throws Exception {
-        String report = console("an\n" + CHAINS + "\n.\ndmz\n!$u a(u); !$v b(v); !z(1);\n.\n"
-                + "run\nask ?$x p(x);\nan\n!@x p(x)->escaped(x);\n.\nrun\nask ?$x escaped(x);\nexit\n");
-        require(report.contains("NATIVE RESIDUE roots=") && report.contains("continuation blocked")
-                && !report.contains("ANSWER #") && !report.contains("DMZtmp #")
-                && report.lines().filter(line -> line.contains("CHECK physical")).count() == 1,
-                "residue escaped the continuation barrier\n" + report);
-        System.out.print(report);
     }
 
     private static List<NativeSeparation> run(String an, String input, boolean recursive) throws Exception {

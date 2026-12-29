@@ -88,9 +88,16 @@ final class OpinionSession {
             out.println("OPINION #" + opinion.id + " " + opinion.facts
                     + (last == null ? " PENDING" : " " + last.status()));
         }
-        for (Plan plan : plans) out.println("PENDING MATRIX #" + plan.origin.id
-                + " " + plan.result.rows().size() + " pairs common=" + plan.result.residue().common()
-                + " conditional=" + plan.result.residue().candidates());
+        for (Plan plan : plans) {
+            if (plan.result.nativePlan() != null) {
+                out.println("PENDING NATIVE MATRIX #" + plan.origin.id + " "
+                        + plan.result.nativePlan().separation().rows().size() + " pairs");
+            } else {
+                out.println("PENDING MATRIX #" + plan.origin.id
+                        + " " + plan.result.rows().size() + " pairs common=" + plan.result.residue().common()
+                        + " conditional=" + plan.result.residue().candidates());
+            }
+        }
     }
 
     void history() {
@@ -136,7 +143,8 @@ final class OpinionSession {
     }
 
     private Space selectedSpace(Plan plan, Space space) {
-        return plan.result.blocked().isEmpty() ? space : plan.source.space;
+        boolean fixedBoundary = plan.result.nativePlan() != null && plan.result.nativePlan().fixedBoundary();
+        return fixedBoundary || !plan.result.blocked().isEmpty() ? plan.source.space : space;
     }
 
     private void wave(Space space) throws Exception {
@@ -159,13 +167,19 @@ final class OpinionSession {
             // A pure internal matrix may be explored with the next manually selected An.
             if (!canCompose(plan, space)) continue;
             Space selected = selectedSpace(plan, space);
-            if (plan.generation + plan.result.rows().size() > maxDepth)
-                throw new Limit("matrix depth " + (plan.generation + plan.result.rows().size()));
+            var nativePlan = plan.result.nativePlan();
+            int rows = nativePlan == null ? plan.result.rows().size() : nativePlan.separation().rows().size();
+            if (plan.generation + rows > maxDepth)
+                throw new Limit("matrix depth " + (plan.generation + rows));
             try (NativeOpinionPass pass = new NativeOpinionPass(selected, vocabulary, out)) {
-                Set<Fact> residue = plan.result.residue().common();
-                if (incompatible(residue, pass.fixed, plan.result.blocked()))
-                    edge(plan.origin, null, "PRUNE incompatible residue", plan.source);
-                else compose(pass, pass.base, plan, selected, 0, residue, List.of());
+                if (nativePlan != null) {
+                    composeNative(pass, plan, selected, nativePlan);
+                } else {
+                    Set<Fact> residue = plan.result.residue().common();
+                    if (incompatible(residue, pass.fixed, plan.result.blocked()))
+                        edge(plan.origin, null, "PRUNE incompatible residue", plan.source);
+                    else compose(pass, pass.base, plan, selected, 0, residue, List.of());
+                }
             } catch (Unsupported failure) {
                 unsupportedPlans.computeIfAbsent(plan, ignored -> new LinkedHashSet<>()).add(selected);
                 edge(plan.origin, null, "UNSUPPORTED matrix " + failure.getMessage(),
@@ -175,6 +189,39 @@ final class OpinionSession {
             plans.remove(plan);
             unsupportedPlans.remove(plan);
         }
+    }
+
+    private void composeNative(NativeOpinionPass pass, Plan plan, Space space, NativeVariantPlan nativePlan)
+            throws Exception {
+        int rejected = nativePlan.separation().residue().visit(variant -> {
+            NativeResidue.dumpVariant(out, variant);
+            List<String> roots = variant.roots().stream().map(NativeSeparation::address).sorted().toList();
+            Set<Fact> facts;
+            try {
+                facts = nativePlan.project(variant, vocabulary);
+            } catch (Unsupported failure) {
+                edge(plan.origin, null, "UNSUPPORTED native variant " + roots + " " + failure.getMessage(), plan.source);
+                return;
+            }
+            Interaction interaction = new Interaction(space, facts);
+            if (!checked.containsKey(interaction) && checks >= maxChecks) throw new Limit("CHECK count " + maxChecks);
+            Opinion child = opinion(facts);
+            out.println("NATIVE COMBINATION " + roots + " -> #" + child.id + " " + child.facts);
+            edge(plan.origin, child, "compose native " + roots, interaction);
+            if (checked.containsKey(interaction)) {
+                check(pass, pass.base, child, interaction, plan.generation);
+            } else {
+                try {
+                    pass.child(pass.base, input -> {
+                        pass.add(input, child.facts);
+                        qualify(pass, input, child, interaction, plan.generation);
+                    });
+                } catch (Unsupported failure) {
+                    edge(plan.origin, null, "UNSUPPORTED native variant " + roots + " " + failure.getMessage(), interaction);
+                }
+            }
+        });
+        if (rejected != 0) out.println("NATIVE RESIDUE REJECT selections=" + rejected);
     }
 
     private void compose(NativeOpinionPass pass, Mind prefix, Plan plan, Space space, int row,
@@ -253,7 +300,7 @@ final class OpinionSession {
         if (checks >= maxChecks) throw new Limit("CHECK count " + maxChecks);
         try {
             checks++;
-            Result result = pass.check(work, opinion.facts);
+            Result result = pass.check(work, opinion.facts, true);
             Opinion child = result.status().equals("ACCEPT") ? opinion(result.next()) : null;
             checked.put(interaction, result);
             active.remove(opinion.id);
@@ -262,9 +309,10 @@ final class OpinionSession {
                 edge(opinion, child, child == opinion ? "unchanged" : "accumulate", interaction);
                 out.println("DMZtmp #" + child.id + " " + child.facts);
                 activate(child, interaction, generation + (child == opinion ? 0 : 1));
-            } else if (!result.rows().isEmpty()) {
+            } else if (result.nativePlan() != null || !result.rows().isEmpty()) {
                 plans.add(new Plan(opinion, interaction, result, generation + 1));
-                edge(opinion, null, "SEPARATED pending matrix", interaction);
+                edge(opinion, null, result.nativePlan() == null ? "SEPARATED pending matrix"
+                        : "SEPARATED native pending matrix", interaction);
             } else {
                 edge(opinion, null, result.status(), interaction);
             }

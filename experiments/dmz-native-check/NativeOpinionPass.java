@@ -75,9 +75,9 @@ final class NativeOpinionPass implements AutoCloseable {
     record Choice(Fact root, Set<Fact> members) {}
     record Row(Choice first, Choice second) {}
     record Result(Set<Fact> next, List<Row> rows, Residue residue, Set<Fact> blocked, String status,
-                  NativeSeparation nativeSeparation) {
+                  NativeSeparation nativeSeparation, NativeVariantPlan nativePlan) {
         Result(Set<Fact> next, List<Row> rows, Residue residue, Set<Fact> blocked, String status) {
-            this(next, rows, residue, blocked, status, null);
+            this(next, rows, residue, blocked, status, null, null);
         }
     }
     static final class Unsupported extends Exception {
@@ -320,6 +320,10 @@ final class NativeOpinionPass implements AutoCloseable {
     }
 
     Result check(Mind work, Set<Fact> input) throws Exception {
+        return check(work, input, false);
+    }
+
+    Result check(Mind work, Set<Fact> input, boolean planNative) throws Exception {
         out.println("D " + input + " CHECK physical T" + (work.getTransactionLevel() + 1));
         Set<Long> before = visible(work).keySet();
         Map<Long, Fact> movable = new LinkedHashMap<>();
@@ -335,7 +339,7 @@ final class NativeOpinionPass implements AutoCloseable {
             boolean collisionObserved = conflict || !capture.branchClosureSnapshot().isEmpty()
                     || !capture.snapshot().isEmpty();
             if (collisionObserved && includesWitness(work, rules.values())) {
-                return separateWitnesses(work, capture, conflict, before);
+                return separateWitnesses(work, capture, conflict, before, planNative);
             }
             for (Rule rule : rules.values()) {
                 if (fixedIds.contains(rule.getId())) continue;
@@ -469,14 +473,20 @@ final class NativeOpinionPass implements AutoCloseable {
         return false;
     }
 
-    private Result separateWitnesses(Mind work, CollisionProofCapture capture, boolean conflict, Set<Long> before)
-            throws Exception {
+    private Result separateWitnesses(Mind work, CollisionProofCapture capture, boolean conflict, Set<Long> before,
+                                     boolean planNative) throws Exception {
         try {
             var boundary = new PassObservation.Boundary(fixedIds, before);
+            if (planNative) {
+                var plan = NativeVariantPlan.capture(work, capture, conflict, boundary);
+                plan.separation().dump(out, false);
+                return new Result(Set.of(), List.of(), Residue.empty(), Set.of(),
+                        "SEPARATED native pending matrix", plan.separation(), plan);
+            }
             var separation = PassObservation.separate(work, capture, conflict, vocabulary, boundary);
-            separation.dump(out);
+            separation.dump(out, true);
             String status = "SEPARATED native; continuation blocked";
-            return new Result(Set.of(), List.of(), Residue.empty(), Set.of(), status, separation);
+            return new Result(Set.of(), List.of(), Residue.empty(), Set.of(), status, separation, null);
         } catch (Exception failure) {
             String detail = failure instanceof Unsupported ? failure.getMessage()
                     : failure.getClass().getSimpleName() + ": " + failure.getMessage();

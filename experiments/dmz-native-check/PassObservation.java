@@ -87,7 +87,7 @@ record PassObservation(
                 separation.residue());
     }
 
-    private static PassObservation captureNative(Mind work, CollisionProofCapture capture, boolean collision,
+    static PassObservation captureNative(Mind work, CollisionProofCapture capture, boolean collision,
             Boundary boundary) throws Exception {
         int grouped = capture.branchClosureSnapshot().size();
         if (grouped != 0) {

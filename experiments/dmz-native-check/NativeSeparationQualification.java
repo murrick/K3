@@ -31,7 +31,6 @@ final class NativeSeparationQualification {
         require(grouped.nativeSeparation() == null && grouped.status().startsWith("UNSUPPORTED grouped native collision"),
                 "grouped collision was flattened");
         requireHeld(grouped);
-        guard(COLLIDING, INDEPENDENT, "SEPARATED native");
         guard(GROUPED, SCOPED, "UNSUPPORTED grouped native collision");
         System.out.println("WC_NATIVE_SEPARATION_QUALIFICATION_PASS");
     }
