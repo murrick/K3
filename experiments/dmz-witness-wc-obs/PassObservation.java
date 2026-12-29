@@ -1,22 +1,58 @@
 package org.kanger;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.kanger.interfaces.IRule;
 import org.kanger.primitives.Cause;
 import org.kanger.units.Rule;
 
 /** A detached view of a single CHECK. Native addresses are local to this observation. */
 record PassObservation(
+        ObservationScope scope,
         long workMindId,
         Map<PassObservation.NativeEndpoint, PassObservation.NativeRule> rules,
         List<PassObservation.NativePair> pairs,
         Map<PassObservation.NativeEndpoint, NativeOpinionPass.Fact> facts) {
 
-    record NativeEndpoint(long ruleId, long ownerMindId) {}
-    record NativeRule(String origin, boolean generated, List<NativeCause> causes) {
+    /** Opaque identity for one snapshot, independent of all native IDs. */
+    static final class ObservationScope {
+        private ObservationScope() {}
+    }
+
+    record NativeEndpoint(ObservationScope scope, long ownerMindId, long ruleId) {}
+    enum Membership { FIXED, D, P }
+    enum RuleKind { PRIMARY, GENERATED }
+
+    /** Fixed comes from An/X; movable D/P comes from the current CHECK boundary. */
+    record Boundary(Set<Long> fixed, Set<Long> before) {
+        Boundary {
+            fixed = Set.copyOf(fixed);
+            before = Set.copyOf(before);
+        }
+
+        static Boundary beforeCheck(Mind fixedLayer, Mind work) throws Exception {
+            return new Boundary(visibleIds(fixedLayer), visibleIds(work));
+        }
+
+        private static Set<Long> visibleIds(Mind mind) throws Exception {
+            Set<Long> ids = new HashSet<>();
+            for (IRule rule : mind.getRules()) {
+                if (!rule.isDeleted(mind)) ids.add(rule.getId());
+            }
+            return ids;
+        }
+
+        Membership membership(long id) {
+            if (fixed.contains(id)) return Membership.FIXED;
+            return before.contains(id) ? Membership.D : Membership.P;
+        }
+    }
+
+    record NativeRule(String origin, Membership membership, RuleKind kind, List<NativeCause> causes) {
         NativeRule {
             causes = List.copyOf(causes);
         }
@@ -39,7 +75,7 @@ record PassObservation(
 
     /** Captures the already completed CHECK while its T4 is still open. */
     static PassObservation capture(Mind work, CollisionProofCapture capture, boolean collision,
-            NativeOpinionPass.Vocabulary vocabulary) throws Exception {
+            NativeOpinionPass.Vocabulary vocabulary, Boundary boundary) throws Exception {
         int grouped = capture.branchClosureSnapshot().size();
         if (grouped != 0) {
             throw new NativeOpinionPass.Unsupported("grouped native collision: " + grouped
@@ -50,12 +86,13 @@ record PassObservation(
             throw new NativeOpinionPass.Unsupported("native collision result and pair evidence disagree");
         }
 
+        ObservationScope scope = new ObservationScope();
         Map<Long, NativeEndpoint> addresses = new LinkedHashMap<>();
         List<Rule> live = new ArrayList<>();
         for (IRule entry : work.getRules()) {
             if (entry.isDeleted(work)) continue;
             Rule rule = (Rule) entry;
-            addresses.put(rule.getId(), new NativeEndpoint(rule.getId(), rule.getMindId()));
+            addresses.put(rule.getId(), new NativeEndpoint(scope, rule.getMindId(), rule.getId()));
             live.add(rule);
         }
 
@@ -81,8 +118,9 @@ record PassObservation(
                 if (donors.isEmpty()) throw new NativeOpinionPass.Unsupported("Cause has no native donors");
                 causes.add(new NativeCause(address(addresses, basis.getId()), donors));
             }
+            RuleKind kind = work.getRules().isGenerated(rule) ? RuleKind.GENERATED : RuleKind.PRIMARY;
             rules.put(address(addresses, rule.getId()),
-                    new NativeRule(rule.getOrigin(), work.getRules().isGenerated(rule), causes));
+                    new NativeRule(rule.getOrigin(), boundary.membership(rule.getId()), kind, causes));
         }
 
         // Catalog only the native assertion records eligible for detached projection.
@@ -93,7 +131,7 @@ record PassObservation(
                 facts.put(address(addresses, rule.getId()), vocabulary.resolve(rule, work));
             }
         }
-        return new PassObservation(work.getId(), rules, pairs, facts);
+        return new PassObservation(scope, work.getId(), rules, pairs, facts);
     }
 
     private static NativeEndpoint address(Map<Long, NativeEndpoint> addresses, long id)

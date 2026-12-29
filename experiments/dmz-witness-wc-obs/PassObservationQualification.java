@@ -16,20 +16,44 @@ final class PassObservationQualification {
             withT3("!@x a(x)->p(x); !@x b(x)->p(x); !@x a(x)->~p(x);",
                     List.of("!$u a(u);", "!$v b(v);"), vocabulary, (pass, t3) -> {
                         pass.child(t3, first -> {
-                            var observation = check(first, vocabulary);
+                            var observation = check(pass.base, first, vocabulary);
                             verifyMultiplicity(observation);
-                            var repeat = check(first, vocabulary);
-                            require(repeat != observation && repeat.equals(observation), "repeat changed native graph");
+                            var repeat = check(pass.base, first, vocabulary);
+                            isolated(observation, repeat);
+                            require(nativeContents(repeat).equals(nativeContents(observation)), "repeat changed native graph");
+                            require(products(observation, "!$v0 p(v0);").stream().allMatch(id ->
+                                    observation.rules().get(id).membership() == PassObservation.Membership.P),
+                                    "first products not marked P");
+                            require(products(repeat, "!$v0 p(v0);").stream().allMatch(id ->
+                                    repeat.rules().get(id).membership() == PassObservation.Membership.D),
+                                    "repeat products were already present at the CHECK boundary");
+                            require(observation.rules().values().stream().anyMatch(rule ->
+                                    rule.membership() == PassObservation.Membership.FIXED
+                                    && rule.kind() == PassObservation.RuleKind.PRIMARY)
+                                    && observation.rules().values().stream().anyMatch(rule ->
+                                    rule.membership() == PassObservation.Membership.D
+                                    && rule.kind() == PassObservation.RuleKind.PRIMARY),
+                                    "missing fixed primary or movable D primary");
                             pass.child(t3, second -> {
-                                var sibling = check(second, vocabulary);
+                                var sibling = check(pass.base, second, vocabulary);
                                 verifyMultiplicity(sibling);
                                 require(observation.workMindId() != sibling.workMindId(), "sibling owner reused");
-                                require(products(observation, "!$v0 p(v0);").stream().noneMatch(sibling.rules()::containsKey),
-                                        "sibling contained another T4 endpoint");
+                                isolated(observation, sibling);
                             });
-                            require(observation.equals(check(first, vocabulary)), "other pass changed first observation");
+                            pass.child(first, deeper -> {
+                                var recursive = check(pass.base, deeper, vocabulary);
+                                isolated(observation, recursive);
+                                var inherited = products(observation, "!$v0 p(v0);").get(0);
+                                var address = new PassObservation.NativeEndpoint(recursive.scope(),
+                                        inherited.ownerMindId(), inherited.ruleId());
+                                require(recursive.rules().get(address).membership() == PassObservation.Membership.D
+                                        && recursive.rules().get(address).kind() == PassObservation.RuleKind.GENERATED,
+                                        "recursive CHECK lost inherited D/generated membership");
+                            });
+                            require(nativeContents(observation).equals(nativeContents(check(pass.base, first, vocabulary))),
+                                    "other passes changed first native contents");
                             saved.add(observation);
-                            System.out.println("REPEAT SIBLING PASS");
+                            System.out.println("NAMESPACE AND MEMBERSHIP REPEAT SIBLING RECURSIVE PASS");
                         });
                     });
             verifyMultiplicity(saved.get(0));
@@ -37,7 +61,7 @@ final class PassObservationQualification {
             System.out.println("IMMUTABLE AFTER DISCARD PASS");
             withT3("!@x a(x)->p(x); !@x b(x)->~p(x);", List.of("!$u a(u);", "!$v b(v);"),
                     vocabulary, (pass, t3) -> pass.child(t3, t4 -> {
-                        var observation = check(t4, vocabulary);
+                        var observation = check(pass.base, t4, vocabulary);
                         require(observation.pairs().isEmpty() && products(observation, "!$v0 p(v0);").size() == 1
                                 && products(observation, "!$v0 ~p(v0);").size() == 1, "independent witness false pair");
                         System.out.println("INDEPENDENT WITNESSES PASS");
@@ -45,18 +69,18 @@ final class PassObservationQualification {
             withT3("!@x rel(1,x)->left(x); !@x rel(2,x)->right(x);"
                     + " !@x left(x)->p(x); !@x right(x)->~p(x);", List.of("!@a $u rel(a,u);"),
                     vocabulary, (pass, t3) -> pass.child(t3, t4 -> {
-                        var observation = check(t4, vocabulary);
+                        var observation = check(pass.base, t4, vocabulary);
                         require(observation.pairs().isEmpty() && products(observation, "!$v0 p(v0);").size() == 1
                                 && products(observation, "!$v0 ~p(v0);").size() == 1, "distinct environments false pair");
                         System.out.println("DISTINCT ENVIRONMENTS PASS");
                     }));
             withT3("!@x seed(x)&&a(1)->p(x); !@x seed(x)&&b(1)->p(x);",
                     List.of("!$u seed(u);", "!a(1);", "!b(1);"), vocabulary,
-                    (pass, t3) -> pass.child(t3, t4 -> verifySupports(check(t4, vocabulary), t3.getId())));
+                    (pass, t3) -> pass.child(t3, t4 -> verifySupports(check(pass.base, t4, vocabulary), t3.getId())));
             withT3("!@x rel(1,x)->p(x); !@x rel(2,x)->p(x); !@x rel(1,x)->~p(x);",
                     List.of("!@a $u rel(a,u);"), vocabulary, (pass, t3) -> pass.child(t3, t4 -> {
                         try {
-                            check(t4, vocabulary);
+                            check(pass.base, t4, vocabulary);
                             throw new AssertionError("grouped collision accepted");
                         } catch (NativeOpinionPass.Unsupported expected) {
                             require(expected.getMessage().startsWith("grouped native collision: "), expected.getMessage());
@@ -115,8 +139,31 @@ final class PassObservationQualification {
     private static List<PassObservation.NativeEndpoint> products(PassObservation observation, String label) {
         return observation.facts().entrySet().stream()
                 .filter(row -> row.getKey().ownerMindId() == observation.workMindId()
-                        && observation.rules().get(row.getKey()).generated() && row.getValue().source().equals(label))
+                        && observation.rules().get(row.getKey()).kind() == PassObservation.RuleKind.GENERATED && row.getValue().source().equals(label))
                 .map(java.util.Map.Entry::getKey).toList();
+    }
+
+    private static void isolated(PassObservation first, PassObservation second) {
+        require(first.scope() != second.scope(), "shared observation scope");
+        require(first.rules().keySet().stream().noneMatch(second.rules()::containsKey)
+                && second.rules().keySet().stream().noneMatch(first.rules()::containsKey)
+                && first.facts().keySet().stream().noneMatch(second.facts()::containsKey),
+                "foreign address resolved");
+    }
+
+    private static List<String> nativeContents(PassObservation observation) {
+        var contents = new ArrayList<String>();
+        observation.rules().forEach((id, rule) -> contents.add(address(id) + " " + rule.origin() + " "
+                + rule.kind() + " " + rule.causes().stream().map(cause -> address(cause.basis()) + ":"
+                        + cause.donors().stream().map(PassObservationQualification::address).sorted().toList())
+                        .sorted().toList()));
+        observation.facts().forEach((id, fact) -> contents.add("FACT " + address(id) + " " + fact.atom() + " " + fact));
+        observation.pairs().forEach(pair -> contents.add("PAIR " + address(pair.left()) + " " + address(pair.right())));
+        return contents.stream().sorted().toList();
+    }
+
+    private static String address(PassObservation.NativeEndpoint endpoint) {
+        return endpoint.ownerMindId() + "/" + endpoint.ruleId();
     }
 
     private static void immutable(PassObservation observation) {
@@ -137,11 +184,12 @@ final class PassObservationQualification {
         }
     }
 
-    private static PassObservation check(Mind t4, NativeOpinionPass.Vocabulary vocabulary) throws Exception {
+    private static PassObservation check(Mind fixed, Mind t4, NativeOpinionPass.Vocabulary vocabulary) throws Exception {
+        var boundary = PassObservation.Boundary.beforeCheck(fixed, t4);
         try (var capture = CollisionProofCapture.begin()) {
             boolean collision = t4.checkEphemeralOverlay(false);
             CanonicalCVarInstance.validateStoredGraph(t4);
-            return PassObservation.capture(t4, capture, collision, vocabulary);
+            return PassObservation.capture(t4, capture, collision, vocabulary, boundary);
         }
     }
 
