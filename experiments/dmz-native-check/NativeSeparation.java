@@ -2,11 +2,14 @@ package org.kanger;
 
 import java.io.PrintStream;
 import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.kanger.PassObservation.Membership;
+import org.kanger.PassObservation.NativeCause;
 import org.kanger.PassObservation.NativeEndpoint;
 import org.kanger.PassObservation.NativePair;
 import org.kanger.PassObservation.NativeRule;
@@ -17,9 +20,17 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
                         Map<NativeEndpoint, Area> areas) {
     enum Kind { INTERNAL, CROSS, OLD, FIXED }
     record Row(NativePair pair, Kind kind) {}
-    record Area(NativeEndpoint root, Map<NativeEndpoint, NativeRule> nodes) {
+    enum Stop { ROOT_ANTIPODE, FIXED_BOUNDARY }
+    record Group(NativeCause cause, boolean complete, boolean supported) {}
+    record Area(NativeEndpoint root, Map<NativeEndpoint, NativeRule> nodes,
+                Map<NativeEndpoint, Stop> stopped, Set<NativeEndpoint> members,
+                Map<NativeEndpoint, List<Group>> groups, List<NativePair> unresolvedPairs) {
         Area {
             nodes = Map.copyOf(nodes);
+            stopped = Map.copyOf(stopped);
+            members = Set.copyOf(members);
+            groups = Map.copyOf(groups);
+            unresolvedPairs = List.copyOf(unresolvedPairs);
         }
     }
 
@@ -37,6 +48,13 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
             }
         }
         var rows = new java.util.ArrayList<Row>();
+        Set<NativeEndpoint> fixedBlocked = new HashSet<>();
+        for (NativePair pair : observation.pairs()) {
+            if (observation.rules().get(pair.left()).membership() == Membership.FIXED)
+                fixedBlocked.add(pair.right());
+            if (observation.rules().get(pair.right()).membership() == Membership.FIXED)
+                fixedBlocked.add(pair.left());
+        }
         Map<NativeEndpoint, Area> areas = new LinkedHashMap<>();
         for (NativePair pair : observation.pairs()) {
             Membership left = observation.rules().get(pair.left()).membership();
@@ -46,26 +64,71 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
             rows.add(new Row(pair, kind));
             for (NativeEndpoint root : List.of(pair.left(), pair.right())) {
                 if (observation.rules().get(root).membership() != Membership.FIXED)
-                    areas.computeIfAbsent(root, endpoint -> area(observation, endpoint));
+                    areas.computeIfAbsent(root, endpoint -> area(observation, endpoint, fixedBlocked));
             }
         }
         return new NativeSeparation(observation, rows, areas);
     }
 
-    private static Area area(PassObservation observation, NativeEndpoint root) {
+    private static Area area(PassObservation observation, NativeEndpoint root, Set<NativeEndpoint> fixedBlocked) {
+        Set<NativeEndpoint> antipodes = new HashSet<>();
+        for (NativePair pair : observation.pairs()) {
+            if (pair.left().equals(root)) antipodes.add(pair.right());
+            if (pair.right().equals(root)) antipodes.add(pair.left());
+        }
         Map<NativeEndpoint, NativeRule> nodes = new LinkedHashMap<>();
+        Map<NativeEndpoint, Stop> stopped = new LinkedHashMap<>();
+        Set<NativeEndpoint> members = new HashSet<>();
         var pending = new ArrayDeque<NativeEndpoint>();
         pending.push(root);
         while (!pending.isEmpty()) {
             NativeEndpoint address = pending.pop();
+            if (nodes.containsKey(address) || stopped.containsKey(address)) continue;
+            if (fixedBlocked.contains(address) || antipodes.contains(address)) {
+                stopped.put(address, fixedBlocked.contains(address) ? Stop.FIXED_BOUNDARY : Stop.ROOT_ANTIPODE);
+                continue;
+            }
             NativeRule rule = observation.rules().get(address);
-            if (nodes.putIfAbsent(address, rule) != null) continue;
+            nodes.put(address, rule);
+            if (rule.membership() == Membership.FIXED) continue;
+            members.add(address);
             for (var cause : rule.causes()) {
                 pending.push(cause.basis());
                 pending.addAll(cause.donors());
             }
         }
-        return new Area(root, nodes);
+
+        // Record grounding only within this area. Cycles without a retained
+        // primary or fixed anchor cannot prove themselves.
+        Set<NativeEndpoint> grounded = new HashSet<>();
+        nodes.forEach((endpoint, rule) -> {
+            if (rule.membership() == Membership.FIXED || rule.kind() == RuleKind.PRIMARY)
+                grounded.add(endpoint);
+        });
+        boolean changed;
+        do {
+            changed = false;
+            for (NativeEndpoint member : members) {
+                if (!grounded.contains(member) && nodes.get(member).causes().stream()
+                        .anyMatch(cause -> present(cause, grounded))) {
+                    grounded.add(member);
+                    changed = true;
+                }
+            }
+        } while (changed);
+        Map<NativeEndpoint, List<Group>> groups = new LinkedHashMap<>();
+        for (NativeEndpoint member : members) {
+            var causes = nodes.get(member).causes();
+            if (!causes.isEmpty()) groups.put(member, causes.stream()
+                    .map(cause -> new Group(cause, present(cause, nodes.keySet()), present(cause, grounded))).toList());
+        }
+        List<NativePair> unresolvedPairs = observation.pairs().stream()
+                .filter(pair -> nodes.containsKey(pair.left()) && nodes.containsKey(pair.right())).toList();
+        return new Area(root, nodes, stopped, members, groups, unresolvedPairs);
+    }
+
+    private static boolean present(NativeCause cause, Set<NativeEndpoint> addresses) {
+        return addresses.contains(cause.basis()) && addresses.containsAll(cause.donors());
     }
 
     void dump(PrintStream out) {
@@ -74,9 +137,15 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
                     + " <> " + address(row.pair().right()));
         for (Area area : areas.values().stream().sorted(java.util.Comparator.comparing(a -> address(a.root()))).toList()) {
             out.println("NATIVE AREA " + address(area.root()));
+            if (!area.unresolvedPairs().isEmpty())
+                out.println("  UNSUPPORTED AREA incompatible descendants " + area.unresolvedPairs().stream()
+                        .map(pair -> address(pair.left()) + " <> " + address(pair.right())).toList());
+            area.stopped().entrySet().stream()
+                    .sorted(Map.Entry.comparingByKey(java.util.Comparator.comparing(NativeSeparation::address)))
+                    .forEach(entry -> out.println("  NATIVE CUT " + address(entry.getKey()) + " " + entry.getValue()));
             for (var entry : area.nodes().entrySet().stream()
                     .sorted(Map.Entry.comparingByKey(java.util.Comparator.comparing(NativeSeparation::address))).toList())
-                dumpRule(out, entry.getKey(), entry.getValue());
+                dumpAreaRule(out, entry.getKey(), entry.getValue(), area.groups().getOrDefault(entry.getKey(), List.of()));
         }
         var included = new java.util.HashSet<NativeEndpoint>();
         for (Area area : areas.values()) included.addAll(area.nodes().keySet());
@@ -97,6 +166,15 @@ record NativeSeparation(PassObservation observation, List<Row> rows,
             endpoints.sort(String::compareTo);
             out.println("NATIVE DETACHED " + fact + " <- " + endpoints);
         });
+    }
+
+    private static void dumpAreaRule(PrintStream out, NativeEndpoint endpoint, NativeRule rule, List<Group> groups) {
+        out.println("  " + address(endpoint) + " " + rule.membership() + " " + rule.kind() + " " + rule.origin());
+        for (Group group : groups)
+            out.println("    CAUSE " + address(group.cause().basis()) + " AND="
+                    + group.cause().donors().stream().map(NativeSeparation::address).sorted().toList()
+                    + " " + (group.complete() ? "COMPLETE" : "TRUNCATED")
+                    + " supported=" + group.supported());
     }
 
     private static void dumpRule(PrintStream out, NativeEndpoint endpoint, NativeRule rule) {
