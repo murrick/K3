@@ -42,6 +42,10 @@ record NativeResidue(Set<NativeEndpoint> candidates, List<NativeResidue.Variant>
             if (usable(area)) candidates.removeAll(area.members());
         }
 
+        if (rows.stream().allMatch(row -> row.kind() == NativeSeparation.Kind.FIXED)) {
+            return new NativeResidue(candidates, List.of(), 1);
+        }
+
         int rejected = 0;
         Set<Set<NativeEndpoint>> prefixes = Set.of(Set.of());
         for (var row : rows) {

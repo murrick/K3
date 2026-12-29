@@ -27,6 +27,7 @@ final class NativeResidueQualification {
         jointAlternatives(alternatives);
         cycles(alternatives);
         multiplePairs();
+        fixedBoundary();
         guardedConsole();
         System.out.println("WC_NATIVE_RESIDUE_QUALIFICATION_PASS");
     }
@@ -113,6 +114,26 @@ final class NativeResidueQualification {
         require(plan.residue().variants().size() == 4 && plan.residue().variants().stream()
                 .allMatch(variant -> variant.included().contains(common)), "independent pair combinations");
         System.out.println("REAL MULTI-PAIR RESIDUE PASS");
+    }
+
+    private static void fixedBoundary() throws Exception {
+        var fixedOnly = run("!$u a(u); !@x a(x)->~a(x);", "!z(1);", false).get(0);
+        require(fixedOnly.rows().stream().allMatch(row -> row.kind() == NativeSeparation.Kind.FIXED)
+                && fixedOnly.residue().variants().isEmpty(), "FIXED-only conflict manufactured an alternative");
+
+        var mixed = run("!$u seed(u); !@x seed(x)->p(x); !@x seed(x)->~p(x); !@x p(x)->tail(x);",
+                "!z(1);", false).get(0);
+        var obs = mixed.observation();
+        var blocked = byOrigin(obs, "?seed(u);");
+        var tail = byOrigin(obs, "!tail(u);");
+        require(mixed.residue().variants().size() == 2 && !mixed.residue().candidates().contains(blocked),
+                "mixed FIXED boundary did not preserve the compatible native selection");
+        for (var variant : mixed.residue().variants()) {
+            require(!variant.selected().contains(blocked) && !variant.included().contains(blocked)
+                    && variant.included().contains(tail) == variant.selected().contains(byOrigin(obs, "!p(u);")),
+                    "FIXED-blocked node escaped or fixed support was lost");
+        }
+        System.out.println("FIXED-ONLY REJECTION AND MIXED FIXED SUPPORT PASS");
     }
 
     private static void guardedConsole() throws Exception {
