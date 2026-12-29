@@ -186,6 +186,7 @@ final class NativeOpinionPass implements AutoCloseable {
         Mind x = null;
         try {
             compile(root, space.an);
+            root.discardEphemeral(Mind.ephemeralChild(root));
             rootBefore = inventory(root);
             x = Mind.ephemeralChild(root);
             user.setCurrentMind(x);
