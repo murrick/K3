@@ -16,11 +16,11 @@ case "${1:-console}" in
     native-cut) main=NativeCutQualification ;;
     native-residue) main=NativeResidueQualification ;;
     native-runtime) main=NativeRuntimeQualification ;;
-    automate|automate-historical)
+    automate|automate-historical|budget)
         main=NativeCheckConsole
-        dest=$(realpath -m "${2:?Usage: bash run.sh automate OUTPUT_DIRECTORY}")
+        dest=$(realpath -m "${2:?Usage: bash run.sh automate|automate-historical|budget OUTPUT_DIRECTORY}")
         ;;
-    *) echo 'Usage: bash run.sh [console|qualify|qualify-historical|residue|projection|projection-boundary|automate OUTPUT_DIRECTORY|automate-historical OUTPUT_DIRECTORY]' >&2; exit 2 ;;
+    *) echo 'Usage: bash run.sh [console|qualify|qualify-historical|residue|projection|projection-boundary|budget OUTPUT_DIRECTORY|automate OUTPUT_DIRECTORY|automate-historical OUTPUT_DIRECTORY]' >&2; exit 2 ;;
 esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -39,7 +39,9 @@ if [[ "${1:-}" == qualify-historical ]]; then
 fi
 javac -encoding UTF-8 -d "$work/classes" @"$work/sources" "${drivers[@]}"
 cd "$work"
-if [[ "${1:-}" == automate || "${1:-}" == automate-historical ]]; then
+if [[ "${1:-}" == budget ]]; then
+    python3 "$here/qualify-budget.py" "$dest" java -Duser.home="$work/home" -cp "$work/classes" "org.kanger.$main"
+elif [[ "${1:-}" == automate || "${1:-}" == automate-historical ]]; then
     oracle="$here/qualify-opinions.py"
     if [[ "${1:-}" == automate-historical ]]; then
         oracle="$work/qualify-opinions.py"

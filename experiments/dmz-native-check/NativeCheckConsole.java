@@ -43,6 +43,13 @@ public final class NativeCheckConsole {
                 try {
                     String command = line.trim();
                     var space = new NativeOpinionPass.Space(scene[0], scene[1]);
+                    if (command.startsWith("options ")) {
+                        String[] words = command.split("\\s+");
+                        if (words.length != 3 || !words[1].equals("traversal-budget"))
+                            throw new IllegalArgumentException("options traversal-budget <visits>");
+                        session.traversalBudget(Long.parseLong(words[2]));
+                        continue;
+                    }
                     if (command.startsWith("limits ")) {
                         String[] words = command.split("\\s+");
                         if (words.length != 4) throw new IllegalArgumentException("limits <checks> <depth> <opinions>");
@@ -62,6 +69,7 @@ public final class NativeCheckConsole {
                         }
                         case "opinion" -> session.seed(space, readBlock(input));
                         case "opinions" -> session.show(space);
+                        case "options" -> out.println("traversal-budget=" + session.traversalBudget());
                         case "history" -> session.history();
                         case "step", "run" -> {
                             if (session.empty()) session.seed(space, scene[2]);

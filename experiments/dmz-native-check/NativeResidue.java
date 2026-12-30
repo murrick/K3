@@ -1,6 +1,7 @@
 package org.kanger;
 
 import java.io.PrintStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -54,42 +55,90 @@ record NativeResidue(Set<NativeEndpoint> candidates, PassObservation observation
         return new NativeResidue(candidates, observation, rows, areas, fixedBlocked);
     }
 
-    /** Returns the number of rejected paths. The caller budgets each completed variant. */
-    int visit(Visitor visitor) throws Exception {
-        var movableRows = rows.stream().filter(row -> row.kind() != NativeSeparation.Kind.FIXED).toList();
-        if (movableRows.isEmpty() || rows.stream().anyMatch(row ->
-                fixed(observation, row.pair().left()) && fixed(observation, row.pair().right()))) return 1;
-        return choose(movableRows, 0, Set.of(), Set.of(), fixedBlocked, visitor);
+    @FunctionalInterface
+    interface Budget {
+        void enter() throws Exception;
     }
 
-    private int choose(List<NativeSeparation.Row> movableRows, int depth, Set<NativeEndpoint> roots,
-                       Set<NativeEndpoint> selected, Set<NativeEndpoint> stopped, Visitor visitor) throws Exception {
-        if (depth == movableRows.size()) return finish(roots, selected, stopped, visitor);
-        var pair = movableRows.get(depth).pair();
-        if (roots.contains(pair.left()) || roots.contains(pair.right()))
-            return choose(movableRows, depth + 1, roots, selected, stopped, visitor);
+    /** Diagnostics use the same traversal with the budget disabled. */
+    int visit(Visitor visitor) throws Exception {
+        return cursor().resume(() -> {}, visitor);
+    }
 
-        int rejected = 0;
-        for (NativeEndpoint endpoint : List.of(pair.left(), pair.right())) {
-            var area = areas.get(endpoint);
-            if (!usable(area)) {
-                rejected++;
-                continue;
-            }
-            Set<NativeEndpoint> nextRoots = new LinkedHashSet<>(roots);
-            nextRoots.add(endpoint);
-            Set<NativeEndpoint> nextSelected = new HashSet<>(selected);
-            nextSelected.addAll(area.members());
-            Set<NativeEndpoint> nextStopped = new HashSet<>(stopped);
-            nextStopped.addAll(area.stopped().keySet());
-            if (!java.util.Collections.disjoint(nextSelected, nextStopped)
-                    || observation.pairs().stream().anyMatch(edge -> includesBoth(nextSelected, edge))) {
-                rejected++;
-                continue;
-            }
-            rejected += choose(movableRows, depth + 1, nextRoots, nextSelected, nextStopped, visitor);
+    Cursor cursor() {
+        return new Cursor();
+    }
+
+    private record Prefix(Set<NativeEndpoint> roots, Set<NativeEndpoint> selected, Set<NativeEndpoint> stopped) {}
+
+    private static final class Frame {
+        final Prefix prefix;
+        int choice;
+
+        Frame(Prefix prefix) {
+            this.prefix = prefix;
         }
-        return rejected;
+    }
+
+    /** Keeps one DFS path, and advances a leaf only after its visitor returns. */
+    final class Cursor {
+        private final List<NativeSeparation.Row> movableRows =
+                rows.stream().filter(row -> row.kind() != NativeSeparation.Kind.FIXED).toList();
+        private final ArrayDeque<Frame> path = new ArrayDeque<>();
+        private boolean started;
+        private int rejected;
+
+        int resume(Budget budget, Visitor visitor) throws Exception {
+            if (!started) {
+                budget.enter();
+                started = true;
+                if (movableRows.isEmpty() || rows.stream().anyMatch(row ->
+                        fixed(observation, row.pair().left()) && fixed(observation, row.pair().right()))) {
+                    rejected++;
+                } else {
+                    path.push(new Frame(new Prefix(Set.of(), Set.of(), fixedBlocked)));
+                }
+            }
+
+            while (!path.isEmpty()) {
+                var frame = path.peek();
+                var prefix = frame.prefix;
+                int depth = path.size() - 1;
+                if (depth == movableRows.size()) {
+                    rejected += finish(prefix.roots(), prefix.selected(), prefix.stopped(), visitor);
+                    path.pop();
+                    continue;
+                }
+
+                var pair = movableRows.get(depth).pair();
+                boolean covered = prefix.roots().contains(pair.left()) || prefix.roots().contains(pair.right());
+                if (frame.choice == (covered ? 1 : 2)) {
+                    path.pop();
+                    continue;
+                }
+                // Charge attempts before advancing, including rejected prefixes.
+                budget.enter();
+                int choice = frame.choice++;
+                Prefix next = covered ? prefix : extend(prefix, choice == 0 ? pair.left() : pair.right());
+                if (next == null) rejected++;
+                else path.push(new Frame(next));
+            }
+            return rejected;
+        }
+    }
+
+    private Prefix extend(Prefix prefix, NativeEndpoint endpoint) {
+        var area = areas.get(endpoint);
+        if (!usable(area)) return null;
+        Set<NativeEndpoint> roots = new LinkedHashSet<>(prefix.roots());
+        roots.add(endpoint);
+        Set<NativeEndpoint> selected = new HashSet<>(prefix.selected());
+        selected.addAll(area.members());
+        Set<NativeEndpoint> stopped = new HashSet<>(prefix.stopped());
+        stopped.addAll(area.stopped().keySet());
+        if (!java.util.Collections.disjoint(selected, stopped)
+                || observation.pairs().stream().anyMatch(edge -> includesBoth(selected, edge))) return null;
+        return new Prefix(roots, selected, stopped);
     }
 
     private int finish(Set<NativeEndpoint> roots, Set<NativeEndpoint> selected,

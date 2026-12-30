@@ -20,10 +20,13 @@ final class OpinionSession {
     private record Opinion(int id, Set<Fact> facts) {}
     private record Interaction(Space space, Set<Fact> facts) {}
     private record Plan(Opinion origin, Interaction source, Result result, int generation) {}
+    private record NativeProgress(Space space, NativeResidue.Cursor cursor) {}
     private record Edge(int parent, int child, String operation, Interaction interaction) {}
     private static final class Limit extends Exception {
         Limit(String reason) { super(reason); }
     }
+
+    private static final class TraversalLimit extends Exception {}
 
     private final NativeOpinionPass.Vocabulary vocabulary = new NativeOpinionPass.Vocabulary();
     private final Map<Set<Fact>, Opinion> known = new LinkedHashMap<>();
@@ -31,6 +34,8 @@ final class OpinionSession {
     private final Map<Integer, Integer> depths = new LinkedHashMap<>();
     private final Set<Plan> plans = new LinkedHashSet<>();
     private final Map<Plan, Set<Space>> unsupportedPlans = new LinkedHashMap<>();
+    private final Map<Plan, NativeProgress> nativeProgress = new LinkedHashMap<>();
+    private List<Plan> suspendedMatrices;
     private final Map<Interaction, Result> checked = new LinkedHashMap<>();
     private final Set<Edge> edges = new LinkedHashSet<>();
     private final PrintStream out;
@@ -38,6 +43,21 @@ final class OpinionSession {
     private int maxDepth = 16;
     private int maxOpinions = 256;
     private int checks;
+    private long traversalBudget = 100_000;
+    private long traversalVisits;
+
+    long traversalBudget() { return traversalBudget; }
+
+    void traversalBudget(long visits) {
+        if (visits < 0) throw new IllegalArgumentException("traversal budget must be nonnegative");
+        traversalBudget = visits;
+    }
+
+    private void enterTraversalState() throws TraversalLimit {
+        if (traversalBudget == 0) return;
+        if (traversalVisits == traversalBudget) throw new TraversalLimit();
+        traversalVisits++;
+    }
 
     OpinionSession(PrintStream out) { this.out = out; }
 
@@ -61,6 +81,8 @@ final class OpinionSession {
         active.clear();
         depths.clear();
         plans.clear();
+        nativeProgress.clear();
+        suspendedMatrices = null;
         unsupportedPlans.clear();
         checked.clear();
         edges.clear();
@@ -112,9 +134,15 @@ final class OpinionSession {
     private static String compact(String text) { return text.strip().replaceAll("\\R", " "); }
 
     void step(Space space, boolean untilRest) throws Exception {
+        traversalVisits = 0;
         do {
             try {
                 wave(space);
+            } catch (TraversalLimit limit) {
+                out.println("LIMIT traversal budget visits=" + traversalVisits + " checks=" + checks
+                        + " opinions=" + known.size());
+                out.println("PENDING");
+                return;
             } catch (Limit limit) {
                 out.println("LIMIT " + limit.getMessage() + " checks=" + checks + " opinions=" + known.size());
                 return;
@@ -143,13 +171,16 @@ final class OpinionSession {
     }
 
     private Space selectedSpace(Plan plan, Space space) {
+        NativeProgress progress = nativeProgress.get(plan);
+        if (progress != null) return progress.space();
         boolean fixedBoundary = plan.result.nativePlan() != null && plan.result.nativePlan().fixedBoundary();
         return fixedBoundary || !plan.result.blocked().isEmpty() ? plan.source.space : space;
     }
 
     private void wave(Space space) throws Exception {
-        List<Opinion> previous = List.copyOf(active.values());
-        List<Plan> matrices = List.copyOf(plans);
+        List<Opinion> previous = suspendedMatrices == null ? List.copyOf(active.values()) : List.of();
+        List<Plan> matrices = suspendedMatrices == null ? List.copyOf(plans) : suspendedMatrices;
+        suspendedMatrices = null;
         for (Opinion opinion : previous) {
             Interaction interaction = key(space, opinion);
             if (checked.containsKey(interaction)) continue;
@@ -162,15 +193,19 @@ final class OpinionSession {
                 unsupported(opinion, interaction, failure);
             }
         }
-        for (Plan plan : matrices) {
+        for (int index = 0; index < matrices.size(); index++) {
+            Plan plan = matrices.get(index);
             // Fixed-boundary collisions must be challenged at their original boundary.
             // A pure internal matrix may be explored with the next manually selected An.
             if (!canCompose(plan, space)) continue;
             Space selected = selectedSpace(plan, space);
             var nativePlan = plan.result.nativePlan();
             int rows = nativePlan == null ? plan.result.rows().size() : nativePlan.separation().rows().size();
-            if (plan.generation + rows > maxDepth)
+            if (plan.generation + rows > maxDepth) {
+                if (nativeProgress.containsKey(plan))
+                    suspendedMatrices = List.copyOf(matrices.subList(index, matrices.size()));
                 throw new Limit("matrix depth " + (plan.generation + rows));
+            }
             try (NativeOpinionPass pass = new NativeOpinionPass(selected, vocabulary, out)) {
                 if (nativePlan != null) {
                     composeNative(pass, plan, selected, nativePlan);
@@ -180,20 +215,28 @@ final class OpinionSession {
                         edge(plan.origin, null, "PRUNE incompatible residue", plan.source);
                     else compose(pass, pass.base, plan, selected, 0, residue, List.of());
                 }
+            } catch (Limit | TraversalLimit limit) {
+                if (nativeProgress.containsKey(plan))
+                    suspendedMatrices = List.copyOf(matrices.subList(index, matrices.size()));
+                throw limit;
             } catch (Unsupported failure) {
+                nativeProgress.remove(plan);
                 unsupportedPlans.computeIfAbsent(plan, ignored -> new LinkedHashSet<>()).add(selected);
                 edge(plan.origin, null, "UNSUPPORTED matrix " + failure.getMessage(),
                         new Interaction(selected, plan.origin.facts));
                 continue;
             }
             plans.remove(plan);
+            nativeProgress.remove(plan);
             unsupportedPlans.remove(plan);
         }
     }
 
     private void composeNative(NativeOpinionPass pass, Plan plan, Space space, NativeVariantPlan nativePlan)
             throws Exception {
-        int rejected = nativePlan.separation().residue().visit(variant -> {
+        var progress = nativeProgress.computeIfAbsent(plan,
+                unused -> new NativeProgress(space, nativePlan.separation().residue().cursor()));
+        int rejected = progress.cursor().resume(this::enterTraversalState, variant -> {
             NativeResidue.dumpVariant(out, variant);
             List<String> roots = variant.roots().stream().map(NativeSeparation::address).sorted().toList();
             Set<Fact> facts;
