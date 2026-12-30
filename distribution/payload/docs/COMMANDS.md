@@ -1,10 +1,20 @@
-# KANGER 3.8.0 — Command Processor Manual
+# KANGER 3.8.0 — Command Processor Manual (development)
 
-This manual describes the customer-visible KANGER Console command processor shipped with KANGER 3.8.0. It is the reference for command grammar, command-side lifecycle semantics, diagnostics, and the canonical `status` projection.
+This manual describes the canonical command processor in the KANGER 3.8.0 development distribution (integrated DMZ-MVP-004 baseline). It does not announce a release of 3.8.0. Published Core 3.7.2 has its own version-local command surface. It is the reference for command grammar, command-side lifecycle semantics, diagnostics, and the canonical `status` projection.
 
 For installation, update, account provisioning, and host configuration, see `../README.md`. For Browser UI navigation and the TECH panel, see `UI_CONSOLE.md`.
 
-The running command registry and parser are authoritative for accepted syntax. The built-in `help` command is generated from that same registry.
+The running command registry and parser are authoritative for accepted syntax. The built-in `help` command is generated from that same registry. Registered compatibility forms may be omitted from help.
+
+### Choose the correct console
+
+| Surface | Execution and scope |
+| --- | --- |
+| Standalone Developer Console (`bin/kanger-console -S`) | Core, canonical commands, DUMB2 Context federation, experimental ordered whole-source `dmz` with exact revision pins. |
+| Browser Dialogue / Server | Shared canonical grammar and Server-owned execution. Explicit `dmz` has no Server transport binding; syntax recognition does not imply execution support. |
+| Native CHECK Console (`bash experiments/dmz-native-check/run.sh`, repository checkout, JDK 21) | Separate in-memory DMZ-MVP-004 witness experiment: block input `an`, `x`, `dmz`, `step`, `run`, `opinions`, `history`, `ask`, `limits`, `options traversal-budget N`. These are **not** canonical product commands. See `experiments/dmz-native-check/README.md` in the source repository. |
+
+A plain `dmz` block and a named-source `dmz Q@1 ...` are different operations. The witness qualification of the native experiment does not upgrade the ordered named-source profile or the Browser transport. Native `LIMIT`/`PENDING` supports continuation in the same session; product DMZ `PARTIAL` requires a fresh explicit invocation.
 
 ---
 
@@ -58,7 +68,7 @@ reindex <name>  -> storage reindex <name>
 
 ### 1.3 Confirmation boundary
 
-The Console asks for explicit confirmation before these destructive or overwrite operations:
+The Console asks for explicit confirmation before these destructive or overwrite operations (and before `ctx publish` collapses open user transactions):
 
 - `erase`;
 - `storage drop <name>` / `drop <name>`;
@@ -73,16 +83,18 @@ Transaction rollback and storage reindex are not routed through this confirmatio
 
 | Area | Canonical syntax | Purpose |
 | --- | --- | --- |
-| Rules | `rule`, `rule <id>`, `rule all`, `rule produced`, `rule level [<n>]`, `rule tree <id>`, `rule comment ...` | Inspect rule state, provenance, and comments |
+| Rules | `rule`, `rule <id>`, `rule all`, `rule produced`, `rule base`, `rule level [<n>]`, `rule tree <id>`, `rule structure <id>`, `rule comment ...` | Inspect rule state, provenance, and comments |
 | Functions | `functions`, `function <id>`, `function source <id>` | Inspect registered functions and source |
-| Base | `base`, `base predicates`, `base predicate <id|name>`, `base tree <statement-id>` | Inspect primary/base statements |
+| Predicates / legacy Base | `predicates`, `predicate <id|name>`, `base`, `base predicates`, `base predicate <id|name>`, `base tree <statement-id>` | Inspect predicates and compatibility base projection |
 | Values | `values`, `values order <field> [asc|desc] [, ...]` | Inspect and order the last Values rowset |
 | Solutions | `solutions`, `solution <id>`, `solution tree <id>` | Inspect complete solutions and proof trees |
 | Hypotheses | `when`, `when accept <index>` | Inspect or accept a hypothesis from the current rowset |
 | Transactions | `transaction`, `transaction start|commit|rollback|squash` | Inspect and manage explicit user transaction levels |
 | Sources | `get [<source>]`, `put <source>`, `delete [<source>]` | List/load/save/delete server-side source files |
 | Storage | `storage`, `storage use|close|drop|reindex ...` | Inspect and manage persistent storage |
-| Context federation | `ctx`, `ctx connect|disconnect|switch|publish|rules|version|explain ...`, `ctx <locator> <query...>` | Inspect or mutate working topology, inspect revision history, and run normal-query semantic traces or isolated diagnostics |
+| Context federation | `ctx`, `ctx connect|disconnect|switch|publish|fork|rules|version|explain ...`, `ctx ask <locator> <query-or-command...>`, `ctx <locator> <query...>` | Inspect/manage working topology, revision history, fork, query and explain |
+| Ordered DMZ (standalone) | `dmz <name>@<revision> <query> [from=<name>@<revision> ...] [<limit>=<value> ...]` | Explicit pinned-source query, not native witness runtime |
+| Saved opinions | `ctx opinions [<locator> [tree [<N>]]]`, `ctx values [<locator>]`, `ctx solves [<locator>]`, `ctx when [<locator>]`, `ctx dmz explain`, `ctx tree <N>` | Inspect saved results, source evidence and diagnostics |
 | Status | `status [core [objects|transaction|levels]|storage|session|runtime]` | Cheap canonical product telemetry |
 | Session | `options`, `options timezone [<zoneId>]`, `options optimize ...`, `help`, `quit` | Inspect or change session settings and optimizations, show help, or end the session |
 | Workspace | `erase` | Clear the current workspace through qualified runtime semantics |
@@ -127,6 +139,14 @@ Shows the produced/derived rule collection for the current logical state.
 ```text
 rule produced
 ```
+
+### `rule base`
+
+Lists visible assertions, including generated assertions, excluding compound declarations. `rules base` is equivalent. This is not just the primary rule list.
+
+### `rule structure <id>`
+
+Shows the compiled internal rule structure. Use `rule tree <id>` instead for the saved inference causes.
 
 ### `rule level [<n>]`
 
@@ -177,7 +197,7 @@ Shows the source associated with one function.
 
 ## 5. Base statements
 
-The **base** projection is the unambiguous set of base/primary statements in the current logical state. It is distinct from the complete set of derived materializations.
+The historical `base` projection is the unambiguous set of base/primary statements in the current logical state. Use `rule base` for the current assertion list; predicate inspection uses `predicates` and `predicate <id|name>`. `base` and `base tree` remain compatibility forms. It is distinct from the complete set of derived materializations.
 
 ### `base`
 
@@ -412,8 +432,7 @@ Rebuilds the explicitly named storage using the storage lifecycle. It requires a
 
 The `ctx` family is the first operator-visible projection of exact-revision
 Context federation. It is available only when the active storage backend
-implements the Context federation capability; the default/stable DUMB provider
-is unchanged.
+implements the Context federation capability. DUMB2 is the default storage provider in the standard 3.8.0 development distribution; legacy DUMB is a separate provider and does not gain federation support. It is not automatically converted to DUMB2. Inspect `status storage` and `status runtime` before using `ctx`.
 
 ### `ctx`
 
@@ -507,7 +526,7 @@ rollback restores the previous membership and working state. Publication saves t
 exact pins and trust configuration; the joint derived productions do not overwrite
 the published members. In `ctx rules all`, Console shows the commune's technical
 layer once, with its members named below the header. Inspect an individual member
-explicitly with `ctx rules natives all` when needed.
+explicitly with `ctx ask natives rules all` when needed.
 
 
 The already published source revision is immutable: `ctx connect` does not
@@ -574,8 +593,8 @@ Q revision currently open and an explicit published revision of every source:
 dmz Q@<revision> "?left(2);" from=A@<revision> from=B@<revision>
 ```
 
-Replace each placeholder using the displayed history. `dmz` is an exact keyword;
-existing Use `ctx dis A` for disconnect; `ctx d` is ambiguous. A source name containing spaces uses
+Replace each placeholder using the displayed history. `dmz` is an exact keyword.
+Use `ctx dis A` for disconnect; `ctx d` is ambiguous. A source name containing spaces uses
 one quoted token, for example `"from=Named Context@<revision>"`. Names and
 pins are supplied separately for every source; omitting sources queries only Q.
 There is no implicit CURRENT/HEAD selection or automatic trust connection.
@@ -701,8 +720,7 @@ A new query or a state change invalidates the collection.
 
 ### `ctx ask <locator> <query-or-command...>`
 
-Run an isolated query in the selected live X or exact directly connected context.
-Names matching commands are accepted literally. For a foreign context, !/+/-
+Run an isolated query in the selected live X, exact directly connected Context, or named TRUST commune. Commune views are read-only; use `./name` to select a physical Context when its name collides with a commune. Names matching commands are accepted literally. For a foreign context, !/+/-
 commands change only its private view owned by X. Original target knowledge and
 history remain unchanged. Ordered initialization commands are saved with X's
 connections on publication and replayed when X is reopened. X rollback restores
@@ -927,7 +945,7 @@ An individual setting belongs under `optimize`; the aggregate reports `mixed`
 when some switches are enabled and others disabled. The list is indented under
 the group heading. These settings apply immediately to the current User/session,
 including child transactions and subsequent storage switches, without changing
-other sessions or JVM properties. Existing `kanger.experiment.*` properties remain
+other sessions or JVM properties. `options traversal-budget` belongs only to the separate Native CHECK Console and is not accepted here. Existing `kanger.experiment.*` properties remain
 defaults until overridden. Verification and profiling properties are unaffected.
 
 | Optimization | Purpose |
@@ -1024,7 +1042,7 @@ For scripts and support procedures:
 - `../README.md` — installation, update, Server configuration, account provisioning, backup boundary, host troubleshooting.
 - `UI_CONSOLE.md` — Browser UI, workspace panels, operation model, and TECH presentation.
 
-This document defines the KANGER 3.8.0 distribution command surface. If a future release changes command grammar or command lifecycle semantics, the distribution reference for that release must change with it.
+This document defines the KANGER 3.8.0 development distribution command surface. If a future release changes command grammar or command lifecycle semantics, the distribution reference for that release must change with it.
 ### Exact historical storage (DUMB2)
 
 `use X@7` (or `storage use X@7`) opens immutable revision 7 of X. It never creates a storage named `X@7`. The view uses that revision's published direct connections and remains at the selected revision across queries. `ctx`, `ctx rules`, and `ctx version` expose the exact view; `use X` returns to CURRENT.
@@ -1084,3 +1102,68 @@ inference causes. `rule structure <id>` displays the internal rule structure for
 debugging. These modifiers also work through `ctx rules` and `ctx ask`.
 The historical `base` command is kept for compatibility and omitted from
 canonical help; predicate inspection uses `predicates` and `predicate <id|name>`.
+
+## 20. Operator practicum
+
+Use a new local single-user session and new disposable storage names, not an existing database. Lines are entered one at a time; revision IDs, rule IDs and opinion numbers come from actual output, not from example numbering.
+
+### 20.1 Core and transaction inspection
+
+```text
+status
+help
+options
+transaction start
+!a(1);
+!@x a(x) -> b(x);
+?b(1);
+rule all
+rule base
+values
+solutions
+status core transaction
+transaction rollback
+?b(1);
+```
+
+The first query is TRUE; after rollback, in a previously empty workspace, it is UNKNOWN (the standalone Console renders this as `WHO KNOWS? No Hypothesis.`). A ground query can succeed with empty Values. For provenance use `rule tree <id>` with the actual produced rule ID; `rule structure <id>` is a different inspection.
+
+### 20.2 Exact revisions and working connections (standalone DUMB2)
+
+Create separate, unused logical names in a disposable local workspace. Use `ctx version` after publication; record actual revision IDs.
+
+```text
+storage use tutorialA
+!left(2);
+ctx publish tutorial A
+ctx version
+storage close
+storage use tutorialB
+!~left(2);
+ctx publish tutorial B
+ctx version
+storage close
+storage use tutorialQ
+!authority(1);
+ctx publish tutorial Q
+ctx version
+ctx connect tutorialA
+ctx
+ctx ask tutorialA ?left(2);
+ctx ask tutorialA rules all
+ctx disconnect tutorialA
+ctx
+```
+
+The private connection targets the published exact revision. Connecting/disconnecting changes the working topology, not the previously published revision; publish explicitly to persist it. The isolated query reads the exact selected view. The following ordered DMZ diagnostic does not require either source to be connected. Replace the three placeholders with the actual revision numbers printed by `ctx version tutorialQ`, `ctx version tutorialA`, and `ctx version tutorialB`:
+
+```text
+dmz tutorialQ@<Q-revision> "?left(2);" from=tutorialA@<A-revision> from=tutorialB@<B-revision>
+ctx opinions
+ctx dmz explain
+ctx opinions tutorialA tree
+```
+
+Expect separate positive and negative opinions in the supported unary-integer profile. Inspect saved provenance before a new query invalidates it. If the operation is PARTIAL, reissue the complete command with explicit pins and appropriate named limits; do not type `run` or `step` in this console. End the disposable session with `storage close`, then `quit`. No destructive cleanup is required to complete the exercise.
+
+For the native witness workflow (including a reproducible pause/resume exercise), follow the separate source-tree experiment README rather than substituting commands in this practicum.
