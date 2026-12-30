@@ -1,4 +1,4 @@
-# KANGER 3.7.0 Developer Distribution
+# KANGER 3.8.0 Developer Distribution (development)
 
 KANGER Developer Distribution is the standalone package for Java developers who want to embed KANGER Core, compose optional KANGER features, run the local KANGER Console, and study executable Java examples without KANGER Server or KANGER UI.
 
@@ -13,7 +13,7 @@ The distribution is qualified as one canonical artifact on Java 8 and Java 21. T
 ## Contents
 
 ```text
-kanger-developer-3.7.0/
+kanger-developer-3.8.0/
   bin/                  Console launchers
   lib/                  Core and optional feature/runtime JARs
   repository/           bundled Maven-compatible org.kanger repository
@@ -30,7 +30,7 @@ Server deployment, REST endpoints, UI installation, and browser-client documenta
 
 ## Assembly model
 
-KANGER 3.7.0 is assembled around one self-sufficient inference-engine library plus optional features.
+KANGER 3.8.0 is assembled around one self-sufficient inference-engine library plus optional features.
 
 ```text
                          kanger-core
@@ -122,7 +122,7 @@ quit
 
 to close the session.
 
-See [`docs/CONSOLE.md`](docs/CONSOLE.md) for the complete developer-oriented Console guide and launcher options.
+See [`docs/CONSOLE.md`](docs/CONSOLE.md) for the developer-oriented Console guide and launcher options. Version numbers describe the development bundle built from `distribution/VERSION`, not a released 3.8.0 artifact. Native Witness Gate commands belong to the separate source-tree `experiments/dmz-native-check` console, not this launcher.
 
 ## First Java program: Core-only classpath path
 
@@ -175,7 +175,7 @@ Optional runtime providers enrich an existing `User`; they do not define Core se
 
 An embedding application may select and initialize concrete runtime providers itself. This gives the application complete control over provider choice, initialization order, class loading, and lifecycle, but deliberately couples the application to provider-specific implementation APIs.
 
-For the providers bundled with the 3.7.0 Developer Distribution, the current low-level form is:
+For the providers bundled with the 3.8.0 Developer Distribution, the current low-level form is:
 
 ```java
 IUser user = new User();
@@ -228,12 +228,12 @@ The generated reference is available at [`docs/api/index.html`](docs/api/index.h
 The bundle contains a Maven-compatible repository rooted at `repository/`. The convenience coordinate is:
 
 ```text
-org.kanger:kanger-sdk:3.7.0
+org.kanger:kanger-sdk:3.8.0
 ```
 
 Ready consumer projects are in `examples/maven/` and `examples/gradle/`. They resolve KANGER from the bundled repository rather than from an external KANGER repository.
 
-For a narrower assembly, depend directly on the individual artifact you need, for example `org.kanger:kanger-core:3.7.0` for the inference engine alone or `org.kanger:kanger-command:3.7.0` when building a custom canonical command/control adapter.
+For a narrower assembly, depend directly on the individual artifact you need, for example `org.kanger:kanger-core:3.8.0` for the inference engine alone or `org.kanger:kanger-command:3.8.0` when building a custom canonical command/control adapter.
 
 Plain Java/classpath remains the normative contract; Maven and Gradle are adapters over the same SDK artifacts.
 
