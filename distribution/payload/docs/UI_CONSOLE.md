@@ -1,6 +1,6 @@
-# KANGER 3.7.0 — Browser UI and Server Console Manual
+# KANGER 3.8.0 — Browser UI and Server Console Manual (development)
 
-This manual describes the customer-visible KANGER 3.7.0 Browser workspace: the semantic panels, Dialogue/Source workspace, result panels, command composition behavior, operation containment, and the TECH panel.
+This manual describes the Browser workspace of the 3.8.0 development distribution, not an announced 3.8.0 release: the semantic panels, Dialogue/Source workspace, result panels, command composition behavior, operation containment, and the TECH panel.
 
 For installation, Server/account administration, and configuration, see `../README.md`. For exact Console command grammar and command semantics, see `COMMANDS.md`.
 
@@ -105,7 +105,7 @@ The current Server command syntax is available with:
 help
 ```
 
-Full semantics are in `COMMANDS.md`.
+Full semantics are in `COMMANDS.md`. The parser is shared with the standalone Console, but the Server has its own execution/transport boundary. Explicit named-source `dmz Q@<revision> ...` is not bound to Server transport. The in-memory Native CHECK Console experiment (`an`/`x`/`dmz` blocks, `step`, `run`, `options traversal-budget N`) is a separate source-tree tool; none of those native experiment commands is added to Browser Dialogue by the Witness Gate. For DUMB2 Context commands, follow the version-local capability and lifecycle descriptions in `COMMANDS.md`. Use `ctx ask <locator> rules all` to inspect one Context, rather than passing a name in the modifier slot of `ctx rules`.
 
 ### 6.1 Dialogue history
 
@@ -633,7 +633,7 @@ The Browser UI does **not** own:
 - Server lifecycle;
 - canonical STATUS metric definitions.
 
-Those authorities remain in the Server/runtime or installation/admin layer. This separation is intentional and is part of the KANGER 3.7.0 product contract.
+Those authorities remain in the Server/runtime or installation/admin layer. This separation is intentional and is part of the KANGER 3.8.0 product contract.
 
 ---
 
@@ -642,4 +642,4 @@ Those authorities remain in the Server/runtime or installation/admin layer. This
 - `../README.md` — installation, update, configuration, TRUSTED/EMAIL_VERIFIED registration, `kanger-admin`, operational troubleshooting.
 - `COMMANDS.md` — complete Console grammar and command semantics, including canonical STATUS field definitions.
 
-This manual documents the Browser UI shipped with KANGER 3.7.0. A future release that changes visible workspace structure, operation behavior, or TECH telemetry must update the distribution UI manual with that change.
+This manual documents the Browser UI in the KANGER 3.8.0 development distribution. A future release that changes visible workspace structure, operation behavior, or TECH telemetry must update the distribution UI manual with that change.
