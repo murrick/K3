@@ -1,6 +1,6 @@
-# KANGER 3.7.0 Console
+# KANGER 3.8.0 Console (development)
 
-The Developer Distribution includes the standalone Java Console for local work with KANGER Core. It does not require KANGER Server, REST, UI, or a browser client.
+The Developer Distribution includes the standalone Java Console for local work with KANGER Core. It does not require KANGER Server, REST, UI, or a browser client. This guide describes the 3.8.0 development assembly, not a published 3.8.0 release. Use the version-local docs for Core 3.7.2. The separate Native CHECK Console in `experiments/dmz-native-check/README.md` is a source-tree experiment on JDK 21, not the bundled Console or Server Dialogue.
 
 ## 1. Starting Console
 
@@ -78,7 +78,7 @@ Definitions and queries use the same Core semantics documented in `SDK.md`: quer
 
 ## 4. Canonical command reference
 
-The spellings below are the canonical registry syntax on KANGER 3.7.0. The parser also accepts minimum unique prefixes where unambiguous, but scripts and documentation should prefer full canonical spellings.
+The spellings below describe the canonical registry syntax on KANGER 3.8.0. The parser also accepts minimum unique prefixes where unambiguous, but scripts and documentation should prefer full canonical spellings.
 
 The one-line descriptions below follow the same `CommandRegistry` metadata used by runtime `help`.
 
@@ -89,7 +89,9 @@ The one-line descriptions below follow the same `CommandRegistry` metadata used 
 - `rule all` — show rules and produced statements;
 - `rule produced` — show produced/generated rules;
 - `rule level [<n>]` — show rules grouped by published user transaction level, or only level `n` when supplied;
-- `rule tree <id>` — show the compiled structural tree of one rule;
+- `rule base` — list visible assertions, including generated assertions;
+- `rule tree <id>` — show saved inference causes of one rule;
+- `rule structure <id>` — show the compiled internal rule structure;
 - `rule comment <id>` — show a rule comment;
 - `rule comment <id> <text...>` — set a rule comment; explicit empty text clears it.
 
@@ -108,7 +110,7 @@ The one-line descriptions below follow the same `CommandRegistry` metadata used 
 - `base predicate <id|name>` — show base statements for one predicate by runtime ID or name;
 - `base tree <statement-id>` — show provenance of one base statement.
 
-`predicate`/`predicates` family spellings are accepted where registered.
+`predicates` and `predicate <id|name>` are the canonical predicate inspection forms. Historical `base` and `base tree` remain accepted compatibility forms, though omitted from canonical help.
 
 ### VALUES
 
@@ -132,7 +134,7 @@ Ordering changes presentation only; it does not change result membership.
 
 - `transaction` — show current transaction state;
 - `transaction start` — start a child transaction;
-- `transaction commit` — commit the current transaction, or perform the qualified root checkpoint where applicable;
+- `transaction commit [description]` — commit the current transaction, or perform the qualified root checkpoint where applicable. Description consumes the rest of the line; in a DUMB2 Context it contributes to revision publication;
 - `transaction rollback` — roll back the current child transaction;
 - `transaction squash` — collapse all explicit transaction history above U0 into one U1 without changing U0.
 
@@ -148,7 +150,7 @@ Child transaction settlement follows the same qualified ownership/conflict model
 ### SOURCE
 
 - `get [<source>]` — with a name, load and compile one source; when omitted, Console lists available source names;
-- `put <source>` — persist the current source under one logical name;
+- `put <source>` — persist the current source under one logical name; standalone `put` without a name lists source names;
 - `delete [<source>]` — with a name, delete one source; when omitted, Console lists available source names.
 
 The no-argument list behavior is Console-local convenience around the canonical source operations.
@@ -171,6 +173,26 @@ Registered aliases:
 
 Drop asks for confirmation. Reindex reports progress. Transaction lifecycle and physical storage lifecycle are distinct; lifecycle preconditions are enforced rather than silently committing/rolling back user transactions.
 
+### CONTEXT / saved opinions (DUMB2)
+
+The standard assembly selects DUMB2; legacy DUMB does not provide Context federation. Check `status storage` and `status runtime`. Exact historical storage is opened with `use X@7` (U0 only, read-only view, no new storage created). `use X` selects CURRENT. Revision 7 is an example, not a default.
+
+- `ctx` — inspect initiating Context, current working direct pins and trust groups;
+- `ctx connect <locator> [trust <group>]` — qualify and pin a direct Context at its published exact revision, optionally jointly with a named TRUST group;
+- `ctx disconnect <locator>` — remove one working connection;
+- `ctx switch <locator> <RevisionId|current>` — deliberately repin; `current` resolves once, not follow-HEAD;
+- `ctx version [<locator>]` — inspect revision history without connecting;
+- `ctx publish [description]` — publish local content and working exact pins; collapsing open transactions requires confirmation;
+- `ctx fork <locator>` — create a new independent Context from selected revision (requires U0 and saved connections);
+- `ctx rules [all|produced|base]` — inspect all participating Contexts; use `ctx ask <locator> rules all` or `ctx ask <locator> rules tree <id>` for one view;
+- `ctx ask <locator> <query-or-command...>` — isolated query or permitted private connection initialization/inspection; `ctx <locator> <query...>` is the short query form; TRUST commune views are read-only; `./name` selects the physical view on name collision;
+- `ctx explain <query...>` — normal query with semantic trace;
+- `ctx opinions [<locator> [tree [<N>]]]`, `ctx values [<locator>]`, `ctx solves [<locator>]`, `ctx when [<locator>]` — inspect saved opinions and source-filtered results;
+- `dmz <name>@<revision> <query> [from=<name>@<revision> ...] [<limit>=<value> ...]` — experimental ordered explicit pinned-source query, supported signed unary integer grounds and shared-variable signed unary implications only;
+- `ctx dmz explain` (also `dmz explain`) — saved technical report; `ctx tree <N>` — compatibility global saved-opinion tree.
+
+For exact lifecycle and limit semantics, worked examples and all named DMZ limits, see the [Command Processor Manual](https://github.com/murrick/K3/blob/develop/3.8.0/distribution/payload/docs/COMMANDS.md) in the source tree. Consult the corresponding source revision for an older bundle. Product DMZ `PARTIAL` requires a fresh invocation with exact pins. Native witness experiment commands `an`, `step`, `run`, `limits`, `options traversal-budget N` and its resumable enumeration are **not** accepted by this Console.
+
 ### STATUS
 
 - `status` — show canonical read-only product status;
@@ -190,6 +212,8 @@ status [core [objects|transaction|levels]|storage|session|runtime]
 
 ### SYSTEM / SESSION
 
+- `options [help|debug|values|log|timezone|optimize [<optimization>]] [<value>]` — session settings; switches accept yes/no, no value inspects current setting; `options optimize yes/no` switches all eight qualified optimization paths;
+- `options timezone [<zoneId>]` — inspect/set session IANA time zone (standalone `timezone` remains a compatibility alias);
 - `erase` — clear the current workspace using qualified runtime semantics;
 - `help` — show canonical command help generated from `CommandRegistry`;
 - `quit` — terminate the current session.
@@ -207,7 +231,7 @@ status [core [objects|transaction|levels]|storage|session|runtime]
 
 The Console may suggest `xplain` after a source load is rejected.
 
-For normal inspection also use `values`, `solutions`, `when`, `rule tree`, `base tree`, and `status ...` as appropriate.
+For normal inspection also use `values`, `solutions`, `when`, `rule tree`, `rule structure`, and `status ...` as appropriate.
 
 ## 6. Short working session
 
@@ -269,4 +293,4 @@ This guide intentionally excludes:
 For embedded Java usage read [`SDK.md`](SDK.md). For exact Java types and methods use the generated [`api/index.html`](api/index.html) reference.
 
 
-DUMB2 is the default storage provider in the standard 3.8.0 delivery. Legacy DUMB remains available separately as `org.kanger:kanger-data-dumb` for old databases. In a custom assembly containing both providers, set `runtime.storage.module=dumb` for explicit legacy selection; otherwise DUMB2 is selected. Existing legacy data is not converted automatically.
+DUMB2 is the default storage provider in the standard 3.8.0 development distribution. Legacy DUMB remains available separately as `org.kanger:kanger-data-dumb` for old databases. In a custom assembly containing both providers, set `runtime.storage.module=dumb` for explicit legacy selection; otherwise DUMB2 is selected. Existing legacy data is not converted automatically.
