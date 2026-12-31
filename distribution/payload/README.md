@@ -1,6 +1,6 @@
-# KANGER 3.7.0 — Installation, Update and Administration Manual
+# KANGER 3.8.0 — Installation, Update and Administration Manual (development)
 
-This is the customer-facing host/operator manual shipped with the KANGER 3.7.0 distribution.
+This is the host/operator manual for the KANGER 3.8.0 development distribution. Archive names and paths below use the distribution VERSION; this manual does not announce a 3.8.0 release.
 
 It covers first installation, update, system integration, persistent configuration, account-registration topology, user provisioning, persistent user workspaces, health checks, backup boundaries, and operational troubleshooting.
 
@@ -18,6 +18,8 @@ docs/UI_CONSOLE.md        Browser UI and Server Console Manual
 
 Use this document for host/product lifecycle. Use `docs/COMMANDS.md` for exact Console grammar and command semantics. Use `docs/UI_CONSOLE.md` for Browser workspace navigation and the TECH panel.
 
+The standard 3.8.0 assembly includes DUMB2, not legacy DUMB. Do not assume an automatic conversion of legacy DUMB databases. Core 3.7.2 remains a separately published baseline. Explicit named-source DMZ is standalone/experimental; the native witness console is a source-tree experiment, not part of this host installation.
+
 These documents are version-local product material. Always consult the manuals shipped with the active release under `/opt/kanger/current`; do not assume a manual from another KANGER version describes the installed build.
 
 ---
@@ -27,13 +29,13 @@ These documents are version-local product material. Always consult the manuals s
 The release archive is:
 
 ```text
-kanger-3.7.0.tar.gz
+kanger-3.8.0.tar.gz
 ```
 
 and expands into:
 
 ```text
-kanger-3.7.0/
+kanger-3.8.0/
 ```
 
 The bundle includes at least:
@@ -188,8 +190,8 @@ Before installation verify:
 ## 4.2 Extract and install
 
 ```bash
-tar -xzf kanger-3.7.0.tar.gz
-cd kanger-3.7.0
+tar -xzf kanger-3.8.0.tar.gz
+cd kanger-3.8.0
 sudo ./install.sh kanger.example.com
 ```
 
@@ -332,7 +334,7 @@ sudo systemctl restart kanger.service
 
 ### Main configuration groups
 
-The shipped `server/kanger.conf.example` is the exact-version key reference. The standard 3.7.0 template contains these groups:
+The shipped `server/kanger.conf.example` is the exact-version key reference. The standard 3.8.0 template contains these groups:
 
 **Application listener / request execution**
 
@@ -661,6 +663,10 @@ After a successful first installation:
 
 # 11. Updating KANGER
 
+Before switching a 3.7.x installation to 3.8.0, inventory the active backend and stored databases using the old release. The standard 3.8.0 Server bundle selects DUMB2. Legacy DUMB files are **not** migrated by `update.sh`, and the default bundle does not supply the legacy provider. If existing data requires DUMB, qualify a separately assembled legacy provider or a separately approved data-transfer procedure before activation. Never open old files experimentally with the new provider in the live workspace. Validate on a disposable copy instead.
+
+Record the candidate source commit/build metadata and verify the distributed checksums. Take a consistent backup of configuration and persistent data with writers stopped; preserve the previous release, verify backup readability and the restoration procedure, then activate the candidate. A healthy `/health` or `/ready` proves process readiness, not successful opening of every user database. After activation verify authentication, `status runtime`, `status storage`, and a query in a disposable test workspace; verify any retained database with its qualified provider before returning service to operators.
+
 Use `update.sh` from the **new extracted release**:
 
 ```bash
@@ -704,7 +710,7 @@ sudo ./update.sh --force
 The updater preserves the previous canonical release under a snapshot name such as:
 
 ```text
-/opt/kanger/releases/3.7.0.force.1
+/opt/kanger/releases/3.8.0.force.1
 ```
 
 and atomically rotates current/canonical release paths so a partially rebuilt canonical release is never selected as active.
@@ -713,7 +719,7 @@ Use `--force` for an intentional same-version build replacement, not as the norm
 
 ## 11.3 Manual rollback/downgrade
 
-KANGER 3.7.0 does not ship a separate rollback command. Automatic rollback belongs to failed `update.sh` activation. A deliberate downgrade should be handled as a controlled administrative operation with customer data/backups understood first.
+KANGER 3.8.0 does not ship a separate rollback command. Automatic rollback belongs to failed `update.sh` activation. A deliberate downgrade should be handled as a controlled administrative operation with customer data/backups understood first.
 
 ---
 
@@ -841,7 +847,7 @@ This separation is the central distribution invariant: **versioned product code 
 
 # 15. No automatic uninstall
 
-KANGER 3.7.0 ships `install.sh` and `update.sh`, not an automatic uninstall command.
+KANGER 3.8.0 ships `install.sh` and `update.sh`, not an automatic uninstall command.
 
 Permanent decommissioning must be an explicit administrative procedure performed only after preserving any required `/etc/kanger` and `/var/lib/kanger` data.
 

@@ -117,16 +117,16 @@
             var item = list[i] || {};
             var id = item.id !== null && item.id !== undefined
                     ? stringValue(item.id) : stringValue(i);
-            if (kind === 'rule') {
+            if (kind === 'structure') {
                 appendLine(fragment, 'Rule ' + id + ': '
                         + itemIdentity(item, ''));
                 appendRuleTree(fragment, item.tree);
             } else {
                 appendLine(fragment, (kind === 'solution'
-                        ? 'Solution ' : 'Statement ') + id + ': '
+                        ? 'Solution ' : kind === 'rule' ? 'Rule ' : 'Statement ') + id + ': '
                         + itemIdentity(item, ''));
                 var causes = Array.isArray(item.causes) ? item.causes : [];
-                if (!causes.length && kind === 'base') {
+                if (!causes.length && (kind === 'base' || kind === 'rule')) {
                     appendLine(fragment, 'Have not solutions variants');
                 } else {
                     appendCauseTree(fragment, causes,
@@ -361,8 +361,11 @@
         if (intent === 'RULE_TREE') {
             return treePresentation(data, 'rule');
         }
+        if (intent === 'RULE_STRUCTURE') {
+            return treePresentation(data, 'structure');
+        }
         if (intent === 'RULE_STATUS' || intent === 'RULE_SHOW'
-                || intent === 'RULE_ALL' || intent === 'RULE_PRODUCED'
+                || intent === 'RULE_ALL' || intent === 'RULE_PRODUCED' || intent === 'RULE_BASE'
                 || intent === 'RULE_LEVEL') {
             return listPresentation(data, 'Rules');
         }
@@ -377,7 +380,7 @@
             return treePresentation(data, 'base');
         }
         if (intent === 'BASE_PREDICATES' || intent === 'BASE_PREDICATE') {
-            return listPresentation(data, 'Base');
+            return listPresentation(data, intent === 'BASE_PREDICATES' ? 'Predicates' : 'Statements');
         }
         if (intent === 'VALUES' || intent === 'VALUES_ORDER') {
             return valuesPresentation(data);

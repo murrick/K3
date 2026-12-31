@@ -57,6 +57,12 @@ public final class KangerCanonicalConsoleRunner {
                 + "w\n"
                 + "w a 0\n"
                 + "?consoletarget(item);\n"
+                + "!brown(special);\n"
+                + "!pink(special);\n"
+                + "!tan(special);\n"
+                + "predicate brown\n"
+                + "predicate pink\n"
+                + "predicate tan\n"
                 + "ru a\n"
                 + "v\n"
                 + "so\n"
@@ -137,6 +143,13 @@ public final class KangerCanonicalConsoleRunner {
                 "when accept 0 did not resolve the first optimized hypothesis row");
         require(out.contains("consoletarget(item)"),
                 "accepted hypothesis did not participate in subsequent Core inference");
+
+        for (String name : new String[]{"brown", "pink", "tan"}) {
+            String heading = "Predicate " + name + "(1) :";
+            int start = out.indexOf(heading);
+            require(start >= 0 && out.indexOf(heading, start + heading.length()) < 0,
+                    "predicate selection did not preserve the exact name " + name);
+        }
 
         require(out.contains("No values found"),
                 "values prefix did not reach canonical Values binding");

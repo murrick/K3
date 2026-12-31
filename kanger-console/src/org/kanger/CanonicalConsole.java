@@ -256,7 +256,7 @@ public final class CanonicalConsole {
                 Console.showBase(mind, "base predicates");
                 return same(mind);
             case BASE_PREDICATE:
-                Console.showBase(mind, "base " + invocation.getArgument("predicate"));
+                showPredicate(mind, invocation.getArgument("predicate"));
                 return same(mind);
             case BASE_TREE:
                 showBaseTree(mind, number(invocation, "statementId"));
@@ -652,6 +652,29 @@ public final class CanonicalConsole {
         } else if (operator.charAt(0) == Enums.SUC) {
             collectWhen(mind, output);
         }
+    }
+
+    private static void showPredicate(IMind mind, Object reference) throws Exception {
+        if (reference instanceof Number) {
+            IPredicate predicate = mind.getPredicates().get(((Number) reference).longValue());
+            if (predicate != null && !predicate.isDeleted(mind)) {
+                Console.showPred(mind, predicate, false);
+                return;
+            }
+        } else {
+            boolean found = false;
+            for (IPredicate predicate : mind.getPredicates()) {
+                if (!predicate.isDeleted(mind) && !((Mind) mind).isSystem(predicate)
+                        && !predicate.isEmpty(mind)
+                        && predicate.getName(mind).equalsIgnoreCase(String.valueOf(reference))) {
+                    Console.showPred(mind, predicate, false);
+                    System.out.println();
+                    found = true;
+                }
+            }
+            if (found) return;
+        }
+        System.out.println("No statements selected");
     }
 
     private static void showRuleComment(IMind mind, long id) throws Exception {

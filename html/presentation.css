@@ -318,12 +318,12 @@ body.kanger-presentation .kanger-row-action {
 /* Statement provenance uses the same compact affordance as the semantic
  * solution action instead of spending a text column on the word "tree". */
 body.kanger-presentation #statements
-.kanger-row-action[data-kanger-compose^="base tree "] {
+.kanger-row-action[data-kanger-compose^="rule tree "] {
     font-size: 0;
 }
 
 body.kanger-presentation #statements
-.kanger-row-action[data-kanger-compose^="base tree "]::before {
+.kanger-row-action[data-kanger-compose^="rule tree "]::before {
     content: '○';
     font-size: 13px;
     line-height: 1;

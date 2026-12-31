@@ -75,7 +75,7 @@ grep -Fq 'IUser user = new User();' "${BUNDLE_DIR}/docs/SDK.md" \
   || fail "SDK guide does not document the qualified User entry path"
 grep -Fq 'IMind mind = new Mind(user);' "${BUNDLE_DIR}/docs/SDK.md" \
   || fail "SDK guide does not document the qualified Mind entry path"
-grep -Fq 'org.kanger:kanger-sdk:3.7.0' "${BUNDLE_DIR}/docs/SDK.md" \
+grep -Fq "org.kanger:kanger-sdk:${VERSION}" "${BUNDLE_DIR}/docs/SDK.md" \
   || fail "SDK guide does not document the canonical Maven coordinate"
 grep -Fq 'BinaryDataExample.java' "${BUNDLE_DIR}/docs/SDK.md" \
   || fail "SDK guide does not link the qualified binary-data example"

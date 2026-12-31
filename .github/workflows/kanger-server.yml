@@ -240,7 +240,8 @@ jobs:
           grep -q 'KANGER_PRESENTATION' html/presentation.js
           grep -q 'data-kanger-compose' html/presentation.js
           grep -q 'technical-panel' html/presentation.js
-          grep -q 'base tree ' html/presentation.js
+          grep -q 'rule tree ' html/presentation.js
+          ! grep -q 'base tree ' html/presentation.js
           grep -q 'function source ' html/presentation.js
           grep -q 'solution tree ' html/presentation.js
           grep -q 'when accept ' html/presentation.js

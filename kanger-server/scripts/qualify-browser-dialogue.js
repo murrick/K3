@@ -84,7 +84,7 @@ function responseFor(line) {
                 sections: [{
                     name: 'COMMANDS',
                     commands: [{
-                        syntax: 'base predicates',
+                        syntax: 'predicates',
                         family_spellings: ['predicate', 'predicates'],
                         aliases: [],
                         summary: 'Show predicates.'
@@ -177,10 +177,19 @@ function responseFor(line) {
             }]
         };
     }
-    if (line === 'rule tree 501') {
+    if (line === 'rule tree 101') {
+        const response = responseFor('base tree 101');
+        response.canonical_intent = 'RULE_TREE';
+        return response;
+    }
+    if (line === 'rule base') {
+        return {result: 'OK', canonical_intent: 'RULE_BASE', size: 1,
+            list: [{id: 101, origin: '!goal(A);', stored: true}]};
+    }
+    if (line === 'rule structure 501') {
         return {
             result: 'OK',
-            canonical_intent: 'RULE_TREE',
+            canonical_intent: 'RULE_STRUCTURE',
             size: 1,
             list: [{
                 id: 501,
@@ -306,12 +315,14 @@ const squash = invoke('squash', false).presentation;
 const rollback = invoke('transaction rollback', false).presentation;
 const baseTree = invoke('base tree 101', false).presentation;
 const solutionTree = invoke('solution tree 401', false).presentation;
-const ruleTree = invoke('rule tree 501', false).presentation;
+const ruleTree = invoke('rule tree 101', false).presentation;
+const ruleStructure = invoke('rule structure 501', false).presentation;
+const ruleBase = invoke('rule base', false).presentation;
 
 const help = refreshes.find(one => one.data.canonical_intent === 'HELP').presentation;
 assert(help, 'Browser did not render structured canonical help');
 assert(help.textContent.includes(
-    'base predicates  (family spellings: predicate, predicates) — Show predicates.'),
+    'predicates  (family spellings: predicate, predicates) — Show predicates.'),
     'Browser help hid predicate/predicates family spellings');
 assert(help.textContent.includes(
     'transaction squash  (alias: squash) — Collapse transaction history.'),
@@ -354,12 +365,14 @@ assert(solutionTree.textContent.includes('!fact(A);'),
     'Browser hid SOLUTION_TREE nested cause');
 
 assert(ruleTree, 'Browser did not render RULE_TREE');
-assert(ruleTree.textContent.includes('!compiled(A);'),
-    'Browser hid RULE_TREE root rule');
-assert(ruleTree.textContent.includes('left-0 right-0'),
-    'Browser hid RULE_TREE first compiled-domain row');
-assert(ruleTree.textContent.includes('left-1 right-1'),
-    'Browser hid RULE_TREE second compiled-domain row');
+assert(ruleTree.textContent.includes('Rule 101: !goal(A);'), 'Browser hid RULE_TREE root');
+assert(ruleTree.textContent.includes('!cause(A);'), 'Browser hid RULE_TREE direct cause');
+assert(ruleTree.textContent.includes('!root(A);'), 'Browser hid RULE_TREE nested cause');
+assert(ruleStructure, 'Browser did not render RULE_STRUCTURE');
+assert(ruleStructure.textContent.includes('!compiled(A);'), 'Browser hid structure root');
+assert(ruleStructure.textContent.includes('left-0 right-0'), 'Browser hid first compiled-domain row');
+assert(ruleStructure.textContent.includes('left-1 right-1'), 'Browser hid second compiled-domain row');
+assert(ruleBase && ruleBase.textContent.includes('!goal(A);'), 'Browser hid RULE_BASE assertion');
 
 function composeCommands(node, result) {
     const command = node.getAttribute && node.getAttribute('data-kanger-compose');

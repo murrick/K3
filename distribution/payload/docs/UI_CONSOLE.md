@@ -1,6 +1,6 @@
-# KANGER 3.7.0 — Browser UI and Server Console Manual
+# KANGER 3.8.0 — Browser UI and Server Console Manual (development)
 
-This manual describes the customer-visible KANGER 3.7.0 Browser workspace: the semantic panels, Dialogue/Source workspace, result panels, command composition behavior, operation containment, and the TECH panel.
+This manual describes the Browser workspace of the 3.8.0 development distribution, not an announced 3.8.0 release: the semantic panels, Dialogue/Source workspace, result panels, command composition behavior, operation containment, and the TECH panel.
 
 For installation, Server/account administration, and configuration, see `../README.md`. For exact Console command grammar and command semantics, see `COMMANDS.md`.
 
@@ -62,18 +62,18 @@ Exact proportions adapt to the viewport and user resizing. When TECH is open it 
 
 ## 4. Base / Statements
 
-The **Base / Statements** area presents the current base/primary semantic projection grouped by predicate.
+The **Base / Statements** panel label is a UI grouping, not a command family. It presents visible assertions grouped by predicate.
 
 Typical interactions are composition aids, not immediate semantic execution:
 
 - clicking a predicate name composes `predicateName(` into the Console input;
 - clicking a statement composes its statement text;
-- the `tree` action beside a statement composes `base tree <statement-id>`;
+- the `tree` action beside a statement composes `rule tree <id>`;
 - the predicate information marker shows current predicate/statement details without executing a hidden mutation.
 
 The Browser does not use a click on a semantic row as authority to change the KANGER program. It composes canonical text into the operator input, where the user can inspect/edit and explicitly execute it.
 
-For the exact `base` command semantics, see `COMMANDS.md`.
+For canonical inspection use `rule base`, `predicates`, `predicate <id|name>` and `rule tree <id>`. The retired BASE command group is compatibility-only.
 
 ---
 
@@ -105,7 +105,7 @@ The current Server command syntax is available with:
 help
 ```
 
-Full semantics are in `COMMANDS.md`.
+Full semantics are in `COMMANDS.md`. The parser is shared with the standalone Console, but the Server has its own execution/transport boundary. Explicit named-source `dmz Q@<revision> ...` is not bound to Server transport. The in-memory Native CHECK Console experiment (`an`/`x`/`dmz` blocks, `step`, `run`, `options traversal-budget N`) is a separate source-tree tool; none of those native experiment commands is added to Browser Dialogue by the Witness Gate. For DUMB2 Context commands, follow the version-local capability and lifecycle descriptions in `COMMANDS.md`. Use `ctx ask <locator> rules all` to inspect one Context, rather than passing a name in the modifier slot of `ctx rules`.
 
 ### 6.1 Dialogue history
 
@@ -462,7 +462,7 @@ Formatted as:
 <bases> bases · <records> records · <physical size>
 ```
 
-Example:
+Legacy DUMB formatting illustration (not a current DUMB2 observation):
 
 ```text
 10 bases · 598 records · 146 KiB
@@ -591,12 +591,52 @@ Never compare the numeric values as if they were one sequence.
 ### Inspect the current system without changing it
 
 ```text
-status
-status core transaction
-status storage
-status session
-status runtime
+: status
+core.transaction.level=0
+core.transaction.compatibility=UNQUALIFIED
+storage.current=none
+session.user=1
+session.timezone=Europe/Amsterdam
+runtime.version=3.8.0
+runtime.java=21.0.13.1
+
+: status core transaction
+level=1
+compatibility=VALID
+quiescent=false
+current.pending.children=0
+root.pending.children=1
 ```
+
+```text
+: status core levels
+current=0
+mind=0
+root.mind=0
+
+: status session
+user=1
+mind=0
+timezone=Europe/Amsterdam
+user.dir=<working-directory>/homes/extra/KANGER/1/
+database.dir=<working-directory>/homes/extra/KANGER/1/DB/
+sources.dir=<working-directory>/homes/extra/KANGER/1/SRC/
+
+: status runtime
+version=3.8.0
+source.branch=unknown
+build.date=unavailable
+java=21.0.13.1
+jvm=OpenJDK 64-Bit Server VM
+uptime.ms=2641
+heap.used.bytes=16479088
+heap.committed.bytes=165675008
+heap.max.bytes=2613051392
+os=Linux
+arch=amd64
+```
+
+For the open default DUMB2 storage, see the captured `status storage` response in COMMANDS.md. These are Console excerpts of the canonical fields; the Browser formats them in TECH.
 
 Or open TECH for the formatted snapshot.
 
@@ -606,7 +646,16 @@ Click the storage indicator to compose `storage`, inspect/edit the command if de
 
 ### Investigate one statement
 
-Use the `tree` action in Base / Statements. The Browser composes `base tree <id>`; execute it to retrieve canonical provenance.
+Use the `tree` action in Base / Statements. The Browser composes `rule tree <id>`; execute it to retrieve canonical provenance. In the §20.1 Console fixture in COMMANDS.md the actual textual answer is:
+
+```text
+: rule tree 2
+Rule 2: !b(1.0); 6 GB
+Rule: !@x a(x)->b(x); 1 
+Cause: !a(1.0); 1 B
+```
+
+Browser renders the same cause data in a tree; `rule structure 1` instead renders the compiled rule structure. These are captured Console responses, not a live Browser screenshot.
 
 ### Investigate one solution
 
@@ -633,7 +682,7 @@ The Browser UI does **not** own:
 - Server lifecycle;
 - canonical STATUS metric definitions.
 
-Those authorities remain in the Server/runtime or installation/admin layer. This separation is intentional and is part of the KANGER 3.7.0 product contract.
+Those authorities remain in the Server/runtime or installation/admin layer. This separation is intentional and is part of the KANGER 3.8.0 product contract.
 
 ---
 
@@ -642,4 +691,4 @@ Those authorities remain in the Server/runtime or installation/admin layer. This
 - `../README.md` — installation, update, configuration, TRUSTED/EMAIL_VERIFIED registration, `kanger-admin`, operational troubleshooting.
 - `COMMANDS.md` — complete Console grammar and command semantics, including canonical STATUS field definitions.
 
-This manual documents the Browser UI shipped with KANGER 3.7.0. A future release that changes visible workspace structure, operation behavior, or TECH telemetry must update the distribution UI manual with that change.
+This manual documents the Browser UI in the KANGER 3.8.0 development distribution. A future release that changes visible workspace structure, operation behavior, or TECH telemetry must update the distribution UI manual with that change.
