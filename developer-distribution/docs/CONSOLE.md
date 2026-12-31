@@ -2,6 +2,8 @@
 
 The Developer Distribution includes the standalone Java Console for local work with KANGER Core. It does not require KANGER Server, REST, UI, or a browser client. This guide describes the 3.8.0 development assembly, not a published 3.8.0 release. Use the version-local docs for Core 3.7.2. The separate Native CHECK Console in `experiments/dmz-native-check/README.md` is a source-tree experiment on JDK 21, not the bundled Console or Server Dialogue.
 
+In the paired transcripts, `>` marks input; the following lines are observed output from the local 3.8.0 Console. Long responses may be abbreviated explicitly. IDs and paths are session-specific.
+
 ## 1. Starting Console
 
 POSIX/macOS/Linux:
@@ -56,7 +58,34 @@ Ordinary Console commands are parsed by the shared canonical `CommandParser`. Co
 At any time enter:
 
 ```text
-help
+> help
+RULE:
+  rule
+      Show current primary rule context. The rule/rules family spellings are synonymous.
+  rule <id>
+      Show one rule by runtime ID.
+      <id> — Rule runtime identifier.
+  rule all
+      Show rules and produced statements.
+  rule produced
+      Show produced/generated rules.
+  rule base
+      List base assertions.
+  rule structure <id>
+      Show the rule's internal structure.
+      <id> — Rule identity.
+  rule level [<n>]
+      Show rules grouped by published user transaction level, or one level when n is supplied.
+      <n> — Optional transaction level.
+  rule tree <id>
+      Show the saved inference tree of one rule.
+      <id> — Rule runtime identifier.
+  rule comment <id>
+      Show a rule comment.
+      <id> — Rule runtime identifier.
+  rule comment <id> <text...>
+      Set or clear a rule comment.
+[... output abbreviated ...]
 ```
 
 The displayed ordinary-command help is generated from the same `CommandRegistry` used by the parser, so it is the runtime grammar authority for the installed version.
@@ -66,9 +95,18 @@ The displayed ordinary-command help is generated from the same `CommandRegistry`
 Enter KANGER source/query operations directly at the Console prompt. For example:
 
 ```text
-!color(apple, Red);
-!color(cucumber, Green);
-?color(apple, Red);
+> !color(apple, Red);
+SUCCESS: New rule accepted
+	Solution 000:	!color(apple,Red); 2 B
+
+> !color(cucumber, Green);
+SUCCESS: New rule accepted
+	Solution 001:	!color(cucumber,Green); 5 B
+
+> ?color(apple, Red);
+Result: TRUE
+Solutions (1):
+	Solution 000: !color(apple,Red); 0 B
 ```
 
 Definitions and queries use the same Core semantics documented in `SDK.md`: query results are logical `true`, `false`, or undetermined; parse/runtime errors are failures rather than partial logical answers.
@@ -95,7 +133,7 @@ The one-line descriptions below follow the same `CommandRegistry` metadata used 
 - `rule comment <id>` — show a rule comment;
 - `rule comment <id> <text...>` — set a rule comment; explicit empty text clears it.
 
-`rule` and `rules` are synonymous family spellings.
+`rule` and `rules` are synonymous family spellings: bare `rules` means `rule`, not `rule all`.
 
 ### FUNCTION
 
@@ -103,14 +141,12 @@ The one-line descriptions below follow the same `CommandRegistry` metadata used 
 - `function <id>` — show one function by runtime ID;
 - `function source <id>` — show source of one function.
 
-### BASE
+### PREDICATE
 
-- `base` — show current unambiguous base statements;
-- `base predicates` — show predicates known in the semantic context;
-- `base predicate <id|name>` — show base statements for one predicate by runtime ID or name;
-- `base tree <statement-id>` — show provenance of one base statement.
+- `predicates` — list predicates known in the semantic context;
+- `predicate <id|name>` — show assertions for the selected predicate.
 
-`predicates` and `predicate <id|name>` are the canonical predicate inspection forms. Historical `base` and `base tree` remain accepted compatibility forms, though omitted from canonical help.
+The former BASE group is compatibility-only, omitted from canonical Help. Use `rule base` for visible assertions and `rule tree <id>` for inference causes. Historical `base` and `base tree` are not new operator commands.
 
 ### VALUES
 
@@ -187,7 +223,7 @@ The standard assembly selects DUMB2; legacy DUMB does not provide Context federa
 - `ctx rules [all|produced|base]` — inspect all participating Contexts; use `ctx ask <locator> rules all` or `ctx ask <locator> rules tree <id>` for one view;
 - `ctx ask <locator> <query-or-command...>` — isolated query or permitted private connection initialization/inspection; `ctx <locator> <query...>` is the short query form; TRUST commune views are read-only; `./name` selects the physical view on name collision;
 - `ctx explain <query...>` — normal query with semantic trace;
-- `ctx opinions [<locator> [tree [<N>]]]`, `ctx values [<locator>]`, `ctx solves [<locator>]`, `ctx when [<locator>]` — inspect saved opinions and source-filtered results;
+- `ctx opinions [<locator> [tree [<N>]]]` — inspect saved opinions; `ctx values [<locator>]`, `ctx solves [<locator>]`, `ctx when [<locator>]` read the ordinary-query opinion collection when available, not the explicit ordered DMZ result;
 - `dmz <name>@<revision> <query> [from=<name>@<revision> ...] [<limit>=<value> ...]` — experimental ordered explicit pinned-source query, supported signed unary integer grounds and shared-variable signed unary implications only;
 - `ctx dmz explain` (also `dmz explain`) — saved technical report; `ctx tree <N>` — compatibility global saved-opinion tree.
 
@@ -238,13 +274,33 @@ For normal inspection also use `values`, `solutions`, `when`, `rule tree`, `rule
 Start the bundled Console, authenticate, then enter:
 
 ```text
-!color(apple, Red);
-!color(cucumber, Green);
-?color(apple, Red);
-status core
-rule
-help
-quit
+> !color(apple, Red);
+SUCCESS: New rule accepted
+	Solution 000:	!color(apple,Red); 2 B
+
+> !color(cucumber, Green);
+SUCCESS: New rule accepted
+	Solution 001:	!color(cucumber,Green); 5 B
+
+> ?color(apple, Red);
+Result: TRUE
+Solutions (1):
+	Solution 000: !color(apple,Red); 0 B
+
+> status core
+transaction.level=0
+transaction.compatibility=UNQUALIFIED
+transaction.quiescent=true
+transaction.current.pending.children=0
+transaction.root.pending.children=0
+objects=unavailable
+
+> rule
+Rule 001 B: !color(cucumber, Green);
+Rule 000 B: !color(apple, Red);
+
+> quit
+KANGER III Session closed
 ```
 
 This exercises local Core state without storage and without any Server/UI component.
@@ -252,10 +308,22 @@ This exercises local Core state without storage and without any Server/UI compon
 For persistence, inspect the current state first and then use the canonical storage family, for example:
 
 ```text
-storage
-storage use tutorial
-storage
-storage close
+> storage
+No storages available
+Current storage: none
+
+> storage use tutorial
+Storages available:
+	tutorial  [current]
+Current storage: tutorial
+
+> storage
+Storages available:
+	tutorial  [current]
+Current storage: tutorial
+
+> storage close
+Database tutorial closed
 ```
 
 Storage names are logical names resolved in the user storage context. Use `storage drop <name>` only when you intend to remove that storage; Console asks for confirmation.
@@ -265,8 +333,20 @@ Storage names are logical names resolved in the user storage context. Use `stora
 Console source operations use the user's source directory. A typical discovery/load flow is:
 
 ```text
-get
-get <source>
+> !sample(1);
+SUCCESS: New rule accepted
+	Solution 000:	!sample(1.0); 2 B
+
+> put sample.kanger
+Source file sample.kanger.k saved.
+
+> get
+Source files available:
+	sample.kanger.k
+
+> get sample.kanger
+SUCCESS: No Collisions in Program
+File sample.kanger.k loaded
 ```
 
 After loading, use normal query/inspection commands. If compilation is rejected, inspect the reported parse/runtime diagnostic and use `xplain` where explanation data is available.

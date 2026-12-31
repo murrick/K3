@@ -257,7 +257,8 @@ class PublicAuthUiContractTest {
         assertTrue(presentation.contains("KANGER_WORKSPACE_STATE"));
         assertTrue(presentation.contains("data-kanger-info"));
         assertTrue(presentation.contains("Predicate details"));
-        assertTrue(presentation.contains("base tree "));
+        assertTrue(presentation.contains("rule tree "));
+        assertFalse(presentation.contains("base tree "));
         assertTrue(presentation.contains("function source "));
         assertTrue(presentation.contains("solution tree "));
         assertTrue(presentation.contains("when accept "));

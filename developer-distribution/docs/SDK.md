@@ -1,6 +1,6 @@
-# KANGER 3.7.0 Developer SDK
+# KANGER 3.8.0 Developer SDK (development)
 
-This guide defines the supported developer-facing contract of the KANGER 3.7.0 Developer Distribution. It is intentionally narrower than all Java-public classes present in the shipped JARs.
+This guide defines the supported developer-facing contract of the KANGER 3.8.0 Developer Distribution. It is intentionally narrower than all Java-public classes present in the shipped JARs.
 
 The normative integration path is plain Java/classpath. Maven and Gradle are packaging adapters over the same SDK contract.
 
@@ -8,7 +8,7 @@ For exact signatures and inherited members of the curated stable SDK surface, us
 
 ## Assembly model
 
-KANGER 3.7.0 is deliberately assembled as one self-sufficient inference engine plus optional peer features.
+KANGER 3.8.0 is deliberately assembled as one self-sufficient inference engine plus optional peer features.
 
 ```text
                          kanger-core
@@ -156,7 +156,7 @@ if (invocation.isCoreLanguage()) {
 
 `CanonicalCommandProcessor` currently owns the converged transport-neutral infrastructure-control families such as status, transaction control, and storage control. `handles(invocation) == false` means the caller must keep or provide the appropriate higher-level handling path. The processor is therefore useful for custom delivery/control adapters, but is not a promise that every Console presentation command is implemented by this one class.
 
-The command feature is public and usable in 3.7.0, but it is intentionally **not part of the curated Stable Developer SDK JavaDoc surface**. Treat direct command-feature integration as feature-level/advanced API for 3.7.0; the full supported interactive command experience remains the standalone Console documented in [`CONSOLE.md`](CONSOLE.md).
+The command feature is public and usable in 3.8.0, but it is intentionally **not part of the curated Stable Developer SDK JavaDoc surface**. Treat direct command-feature integration as feature-level/advanced API for 3.8.0; the full supported interactive command experience remains the standalone Console documented in [`CONSOLE.md`](CONSOLE.md).
 
 ## 1. KANGER Core as a Java library
 
@@ -188,7 +188,7 @@ Primary contracts:
 
 `org.kanger.interfaces.internal` and implementation packages such as compiler, storage implementation, stores, units, and factories are not part of the supported SDK contract.
 
-The canonical command feature is also outside the curated Stable JavaDoc surface in 3.7.0 even though its integration classes are public and can be used by custom adapters as described above.
+The canonical command feature is also outside the curated Stable JavaDoc surface in 3.8.0 even though its integration classes are public and can be used by custom adapters as described above.
 
 The authoritative generated reference for the curated surface is [`api/index.html`](api/index.html).
 
@@ -359,7 +359,7 @@ One call accepts one language operation according to the current `IMind` contrac
 
 `compile()` accepts program text containing multiple statements/rules/comments and is the preferred bulk load path.
 
-For KANGER 3.7.0 the supported atomicity rule is: the supplied program is accepted as a whole or rejected as a whole when conflict/error prevents publication. Do not interpret a rejected compile as partially installed program state.
+For KANGER 3.8.0 the supported atomicity rule is: the supplied program is accepted as a whole or rejected as a whole when conflict/error prevents publication. Do not interpret a rejected compile as partially installed program state.
 
 ### 5.3 TRUE / FALSE / UNKNOWN
 
@@ -615,7 +615,7 @@ Convenience runtime SDK:
 <dependency>
     <groupId>org.kanger</groupId>
     <artifactId>kanger-sdk</artifactId>
-    <version>3.7.0</version>
+    <version>3.8.0</version>
 </dependency>
 ```
 
@@ -625,7 +625,7 @@ Core only:
 <dependency>
     <groupId>org.kanger</groupId>
     <artifactId>kanger-core</artifactId>
-    <version>3.7.0</version>
+    <version>3.8.0</version>
 </dependency>
 ```
 
@@ -635,7 +635,7 @@ Canonical command/control feature:
 <dependency>
     <groupId>org.kanger</groupId>
     <artifactId>kanger-command</artifactId>
-    <version>3.7.0</version>
+    <version>3.8.0</version>
 </dependency>
 ```
 
@@ -644,9 +644,9 @@ Canonical command/control feature:
 Other selectable feature coordinates are:
 
 ```text
-org.kanger:kanger-bootstrap:3.7.0
-org.kanger:kanger-data-dumb2:3.7.0
-org.kanger:kanger-udf:3.7.0
+org.kanger:kanger-bootstrap:3.8.0
+org.kanger:kanger-data-dumb2:3.8.0
+org.kanger:kanger-udf:3.8.0
 ```
 
 `kanger-data-dumb2` and `kanger-udf` keep Bootstrap integration available, but Bootstrap is optional for consumers. Direct provider attachment therefore does not force `kanger-bootstrap` into the consumer dependency graph.
@@ -661,7 +661,7 @@ Convenience runtime SDK:
 
 ```groovy
 dependencies {
-    implementation 'org.kanger:kanger-sdk:3.7.0'
+    implementation 'org.kanger:kanger-sdk:3.8.0'
 }
 ```
 
@@ -669,7 +669,7 @@ Core only:
 
 ```groovy
 dependencies {
-    implementation 'org.kanger:kanger-core:3.7.0'
+    implementation 'org.kanger:kanger-core:3.8.0'
 }
 ```
 
@@ -677,7 +677,7 @@ Command/control feature:
 
 ```groovy
 dependencies {
-    implementation 'org.kanger:kanger-command:3.7.0'
+    implementation 'org.kanger:kanger-command:3.8.0'
 }
 ```
 
@@ -697,7 +697,7 @@ The Developer distribution ships these qualified source examples:
 - [`StorageExample.java`](../examples/StorageExample.java) — storage bootstrap, use, checkpoint, close, reopen;
 - [`BinaryDataExample.java`](../examples/BinaryDataExample.java) — `byte[]`/BLOB Java ↔ KANGER round-trip.
 
-The canonical distribution qualification compiles and executes these exact source files from the built archive on Java 8 and Java 21. Maven and Gradle consumer qualification execute the storage scenario through `org.kanger:kanger-sdk:3.7.0`.
+The canonical distribution qualification compiles and executes these exact source files from the built archive on Java 8 and Java 21. Maven and Gradle consumer qualification execute the storage scenario through `org.kanger:kanger-sdk:3.8.0`.
 
 The consumer qualification also verifies the modular boundary: the normal `kanger-sdk` embedding scenario resolves and runs without resolving `kanger-command` transitively.
 
@@ -709,14 +709,14 @@ The Developer SDK contract is the curated surface documented here and in [`api/i
 
 Use these status meanings when discussing SDK surface:
 
-- **Stable** — supported Developer contract for 3.7.0.
+- **Stable** — supported Developer contract for 3.8.0.
 - **Experimental / feature-level** — intentionally usable for evaluation or custom adapters; compatibility is not promised as Stable.
 - **Internal** — implementation detail, outside the SDK contract.
 - **Legacy** — retained for compatibility but not the preferred integration path.
 
-For 3.7.0, prefer interfaces and lifecycle paths documented in this guide. Do not build new integrations against `org.kanger.interfaces.internal` or implementation packages that are absent from the curated JavaDoc.
+For 3.8.0, prefer interfaces and lifecycle paths documented in this guide. Do not build new integrations against `org.kanger.interfaces.internal` or implementation packages that are absent from the curated JavaDoc.
 
-The canonical command/control classes shown in the Assembly model are feature-level API in 3.7.0: usable, documented here, but not promoted into the curated Stable JavaDoc contract.
+The canonical command/control classes shown in the Assembly model are feature-level API in 3.8.0: usable, documented here, but not promoted into the curated Stable JavaDoc contract.
 
 ### Context opinions
 

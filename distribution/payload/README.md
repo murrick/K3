@@ -663,6 +663,10 @@ After a successful first installation:
 
 # 11. Updating KANGER
 
+Before switching a 3.7.x installation to 3.8.0, inventory the active backend and stored databases using the old release. The standard 3.8.0 Server bundle selects DUMB2. Legacy DUMB files are **not** migrated by `update.sh`, and the default bundle does not supply the legacy provider. If existing data requires DUMB, qualify a separately assembled legacy provider or a separately approved data-transfer procedure before activation. Never open old files experimentally with the new provider in the live workspace. Validate on a disposable copy instead.
+
+Record the candidate source commit/build metadata and verify the distributed checksums. Take a consistent backup of configuration and persistent data with writers stopped; preserve the previous release, verify backup readability and the restoration procedure, then activate the candidate. A healthy `/health` or `/ready` proves process readiness, not successful opening of every user database. After activation verify authentication, `status runtime`, `status storage`, and a query in a disposable test workspace; verify any retained database with its qualified provider before returning service to operators.
+
 Use `update.sh` from the **new extracted release**:
 
 ```bash

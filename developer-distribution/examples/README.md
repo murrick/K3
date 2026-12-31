@@ -1,4 +1,4 @@
-# KANGER 3.7.0 Developer Examples
+# KANGER 3.8.0 Developer Examples (development)
 
 These examples are part of the Developer Distribution contract, not illustrative snippets copied only into documentation. The canonical distribution qualification compiles and executes the shipped Java source files directly from the built archive.
 
@@ -113,7 +113,7 @@ Do not reuse a child `Mind` after terminal commit/release settlement.
 
 ## StorageExample.java
 
-`StorageExample.java` exercises the canonical 3.7.0 persistence path:
+`StorageExample.java` exercises the canonical 3.8.0 persistence path:
 
 1. configure temporary user/source/database directories;
 2. attach `RuntimeCapability.STORAGE` with `RuntimeBootstrap`;
@@ -143,7 +143,7 @@ No text/base64 conversion is required at the Java API boundary.
 The built Developer Distribution contains a complete Maven project in `examples/maven/`. Its KANGER dependency is:
 
 ```text
-org.kanger:kanger-sdk:3.7.0
+org.kanger:kanger-sdk:3.8.0
 ```
 
 and its KANGER repository points to the bundle-local `../../repository` directory.
@@ -154,7 +154,7 @@ From `examples/maven/`:
 mvn --batch-mode compile
 ```
 
-builds the consumer against the bundled KANGER 3.7.0 repository. The canonical CI consumer qualification additionally verifies that the resolved KANGER JAR/POM payloads match the files shipped in that repository and executes the storage scenario.
+builds the consumer against the bundled KANGER 3.8.0 repository. The canonical CI consumer qualification additionally verifies that the resolved KANGER JAR/POM payloads match the files shipped in that repository and executes the storage scenario.
 
 Maven itself may obtain build plugins from the user's normal Maven plugin sources/cache; KANGER SDK dependencies are resolved from the bundle-local repository.
 
@@ -179,4 +179,4 @@ A source example is normative Developer documentation only when it is:
 3. compiled from that archive;
 4. executed from that archive on the supported qualification JDKs.
 
-Historical API examples remain semantic source material, but old class names, storage paths, signatures, or assumptions are not automatically KANGER 3.7.0 contract.
+Historical API examples remain semantic source material, but old class names, storage paths, signatures, or assumptions are not automatically KANGER 3.8.0 contract.

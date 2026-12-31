@@ -89,6 +89,18 @@ for marker in (
 ):
     require_ci(commands, marker, "docs/COMMANDS.md")
 
+# Stage 102 (PR #162): BASE is a compatibility spelling, not a canonical
+# operator family. The registry still contains hidden compatibility intents.
+developer_console = text(ROOT / "developer-distribution" / "docs" / "CONSOLE.md")
+for content, owner in ((commands, "COMMANDS.md"), (developer_console, "CONSOLE.md")):
+    if re.search(r"^#{2,6}\s+(?:\d+\.\s+)?BASE(?:\s+statements)?\s*$", content, re.I | re.M):
+        fail(f"{owner} promotes compatibility BASE to a canonical heading")
+    if not re.search(r"^> rule(?: all| base)?$", content, re.M):
+        fail(f"{owner} lacks paired rule command/operator output")
+require(ui, "composes `rule tree <id>`", "UI_CONSOLE.md")
+if "composes `base tree" in ui:
+    fail("UI manual promotes compatibility base tree to a new UI action")
+
 # Configuration keys are derived from the production template. Numbered CORS
 # origins are documented as the supported N-form rather than forcing one prose
 # line per example slot.

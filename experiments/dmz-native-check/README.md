@@ -49,6 +49,32 @@ history
 exit
 ```
 
+Фактический вывод консоли (выдержка; промежуточные диагностические строки опущены):
+
+```text
+Native COMPLETED collision=false
+P #2 !rel(1.0,%3); owner=T4 semantic=n/a native-inputs=[] generated=true query=false
+Observation UNSUPPORTED [dependent witness profile, unsupported production #2]
+T4 discarded; T1-T3 rule inventories unchanged
+seed #0 -> #1
+D [!@a $u rel(a,u);] CHECK physical T4
+P [!$v0 out(v0);] Solutions=0 Values=0
+  NATIVE #2 P@6 !out(%instance[8, 2]);
+  CAUSE !@x rel(1,x)->out(x); T1 joint=1
+    DONOR !@a $u rel(a,u); D@3
+D [!@a $u rel(a,u);, !$v0 out(v0);] CHECK physical T4
+P [!$v0 out(v0);] Solutions=0 Values=0
+  NATIVE #3 P@7 !out(%instance[8, 2]);
+  CAUSE !@x rel(1,x)->out(x); T1 joint=1
+    DONOR !@a $u rel(a,u); D@3
+SATURATED for current interaction
+OPINION #2 [!@a $u rel(a,u);, !$v0 out(v0);] ACCEPT
+ANSWER #2 true Solutions=0 Values=0 Hypotheses=0
+GENESIS #0 -> #1 seed An=!@x rel(1,x)->out(x); X=
+GENESIS #1 -> #2 accumulate An=!@x rel(1,x)->out(x); X=
+GENESIS #2 -> #2 unchanged An=!@x rel(1,x)->out(x); X=
+```
+
 Обрати внимание на различие: отдельный `check` здесь возвращает промежуточную `rel(1,u)` и `Observation UNSUPPORTED [dependent witness profile, ...]`. Это прежний диагностический путь, а не отказ квалифицированного runtime. В `run` T3 собирается структурно, без ACCEPT, scoped CHECK выполняется на T4 и материализует `out(u[1])` с фактическим донором T3; detached-экспорт переносит только сентенцию и её связывание, не исторический Cause. В абстрактном запросе TRUE не требует непустого Values.
 
 ### Пример 2. Предохранитель перебора и продолжение
@@ -74,7 +100,32 @@ history
 exit
 ```
 
-В этой сцене первый `step` формирует матрицу; следующий An пуст. Первый `run` с малым бюджетом останавливается после части из четырёх совместимых композиций: `LIMIT traversal budget ...`, затем `PENDING`. Второй `run` продолжает с той же позиции, после чего достигается `SATURATED for current interaction`. Сравни с тем же вводом при `options traversal-budget 0` с самого начала: нативные композиции и генезис совпадают.
+Фактический вывод консоли (выдержка; промежуточные диагностические строки опущены):
+
+```text
+SEPARATED native pending matrix #1 -> #0
+PENDING
+NATIVE COMBINATION [#4@3, #5@3, #7@7, #9@7] -> #2 [!$u a0(u);, !$u a1(u);, !$v0 p(v0);, !$v0 ~a1(v0);, !$v0 ~a0(v0);]
+NATIVE COMBINATION [#4@3, #5@3, #6@7, #9@7] -> #3 [!$u a0(u);, !$u a1(u);, !$v0 ~p(v0);, !$v0 p(v0);, !$v0 ~a1(v0);, !$v0 ~a0(v0);]
+LIMIT traversal budget visits=8 checks=3 opinions=3
+PENDING
+OPINION #2 [!$u a0(u);, !$u a1(u);, !$v0 p(v0);, !$v0 ~a1(v0);, !$v0 ~a0(v0);] ACCEPT
+OPINION #3 [!$u a0(u);, !$u a1(u);, !$v0 ~p(v0);, !$v0 p(v0);, !$v0 ~a1(v0);, !$v0 ~a0(v0);] ACCEPT
+PENDING NATIVE MATRIX #1 4 pairs
+NATIVE COMBINATION [#4@3, #5@3, #7@7, #8@7] -> #3 [!$u a0(u);, !$u a1(u);, !$v0 ~p(v0);, !$v0 p(v0);, !$v0 ~a1(v0);, !$v0 ~a0(v0);]
+NATIVE COMBINATION [#4@3, #5@3, #6@7, #8@7] -> #4 [!$u a0(u);, !$u a1(u);, !$v0 ~p(v0);, !$v0 ~a1(v0);, !$v0 ~a0(v0);]
+SATURATED for current interaction
+OPINION #2 [!$u a0(u);, !$u a1(u);, !$v0 p(v0);, !$v0 ~a1(v0);, !$v0 ~a0(v0);] ACCEPT
+OPINION #3 [!$u a0(u);, !$u a1(u);, !$v0 ~p(v0);, !$v0 p(v0);, !$v0 ~a1(v0);, !$v0 ~a0(v0);] ACCEPT
+OPINION #4 [!$u a0(u);, !$u a1(u);, !$v0 ~p(v0);, !$v0 ~a1(v0);, !$v0 ~a0(v0);] ACCEPT
+GENESIS #1 -> #0 SEPARATED native pending matrix An=!@x a0(x)->p(x); !@x a0(x)->~p(x); !@x a1(x)->p(x); !@x a1(x)->~p(x); X=
+GENESIS #1 -> #2 compose native [#4@3, #5@3, #7@7, #9@7] An= X=
+GENESIS #1 -> #3 compose native [#4@3, #5@3, #6@7, #9@7] An= X=
+GENESIS #1 -> #3 compose native [#4@3, #5@3, #7@7, #8@7] An= X=
+GENESIS #1 -> #4 compose native [#4@3, #5@3, #6@7, #8@7] An= X=
+```
+
+В этой сцене первый `step` формирует матрицу; следующий An пуст. Первый `run` с малым бюджетом останавливается после части из четырёх совместимых композиций (четыре нативные композиции дают три уникальных detached-мнения): `LIMIT traversal budget ...`, затем `PENDING`. Второй `run` продолжает с той же позиции, после чего достигается `SATURATED for current interaction`. Сравни с тем же вводом при `options traversal-budget 0` с самого начала: нативные композиции и генезис совпадают.
 
 Бюджет ограничивает посещения пути поиска, включая отсечённые варианты, а не только число полученных мнений. При паузе не теряются уже завершённые мнения и рёбра генезиса; позиция и исходный An/X начатой матрицы остаются закреплёнными даже при замене текущих An/X. Следующая команда получает новый бюджет. Увеличение, уменьшение или отключение бюджета не меняет семантику законченного прохода. `dmz`, `reset` и `exit` прекращают прежнюю историю/продолжение; это не сохраняемый на диск checkpoint и не возобновляемая после рестарта задача. Другие `LIMIT` (checks/depth/opinions) и `QUIESCENT ... unsupported ...` не равнозначны насыщению. `0` отменяет только traversal-budget, не прочие ограничения; число композиций может расти экспоненциально.
 

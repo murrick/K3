@@ -371,7 +371,7 @@
             nodes = container.querySelectorAll('[id^="PS"]');
             for (i = 0; i < nodes.length; i++) {
                 addAction(nodes[i], 'tree',
-                        'base tree ' + stringValue(nodes[i].id).substring(2));
+                        'rule tree ' + stringValue(nodes[i].id).substring(2));
             }
         }
 

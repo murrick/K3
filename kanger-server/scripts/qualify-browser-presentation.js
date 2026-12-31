@@ -344,7 +344,7 @@ async function main() {
     queryInput.value = '';
     queryInput.selectionStart = queryInput.selectionEnd = 0;
     click(statementAction);
-    assert.strictEqual(queryInput.value, 'base tree 8');
+    assert.strictEqual(queryInput.value, 'rule tree 8');
 
     queryInput.value = '';
     queryInput.selectionStart = queryInput.selectionEnd = 0;

@@ -216,12 +216,13 @@ def stage_documentation(bundle: Path, version: str) -> None:
 
     required_markers = {
         bundle / "README.md": [
-            "KANGER 3.7.0 Developer Distribution",
+            f"KANGER {version} Developer Distribution",
             "docs/SDK.md",
             "docs/CONSOLE.md",
             "BinaryDataExample.java",
         ],
         bundle / "docs" / "SDK.md": [
+            f"KANGER {version} Developer SDK",
             "IUser user = new User();",
             "IMind mind = new Mind(user);",
             "query(String, Object[])",
@@ -230,15 +231,17 @@ def stage_documentation(bundle: Path, version: str) -> None:
             "HypothesesExample.java",
             "BinaryDataExample.java",
             "reindexStorage",
-            "org.kanger:kanger-sdk:3.7.0",
+            f"org.kanger:kanger-sdk:{version}",
         ],
         bundle / "docs" / "CONSOLE.md": [
+            f"KANGER {version} Console",
             "transaction start",
             "storage use <name>",
             "xplain mode on",
             "status runtime",
         ],
         bundle / "examples" / "README.md": [
+            f"KANGER {version} Developer Examples",
             "BasicQuery.java",
             "ValuesExample.java",
             "ParametersExample.java",
