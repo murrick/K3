@@ -40,6 +40,14 @@ admin = text(ADMIN)
 commands = text(COMMANDS)
 ui = text(UI)
 
+# Product version is owned by distribution/VERSION. Use it for the
+# version-local manual headings rather than a second release constant.
+version = text(ROOT / "distribution" / "VERSION").strip()
+for content, owner in ((admin, "README.md"), (commands, "COMMANDS.md"),
+                       (ui, "UI_CONSOLE.md")):
+    if not content.startswith(f"# KANGER {version} — "):
+        fail(f"{owner} heading does not match distribution/VERSION ({version})")
+
 # The distribution has exactly three customer manual roles. README is the
 # installation/admin entry point; the other two live under docs/.
 for marker in (
@@ -95,8 +103,30 @@ developer_console = text(ROOT / "developer-distribution" / "docs" / "CONSOLE.md"
 for content, owner in ((commands, "COMMANDS.md"), (developer_console, "CONSOLE.md")):
     if re.search(r"^#{2,6}\s+(?:\d+\.\s+)?BASE(?:\s+statements)?\s*$", content, re.I | re.M):
         fail(f"{owner} promotes compatibility BASE to a canonical heading")
-    if not re.search(r"^> rule(?: all| base)?$", content, re.M):
+    if not re.search(r"^: rule(?: all| base)?$", content, re.M):
         fail(f"{owner} lacks paired rule command/operator output")
+
+# Render actual standalone Console input, not a generic shell prompt.
+# Derive the canonical marker from the terminal boundary and reject old
+# presentation-only prompts in fenced text transcripts.
+console_input = text(ROOT / "kanger-console" / "src" / "org" / "kanger" / "ConsoleLineInput.java")
+prompt = re.search(r'reader\.readLine\("\\n([^"]+)"\)', console_input)
+if prompt is None or prompt.group(1) != ": ":
+    fail("standalone Console prompt changed; reconcile operator transcripts")
+if not developer_console.startswith(f"# KANGER {version} Console"):
+    fail("CONSOLE.md heading does not match distribution/VERSION")
+prompt_counts = {}
+for content, owner in ((commands, "COMMANDS.md"), (ui, "UI_CONSOLE.md"),
+                       (developer_console, "CONSOLE.md")):
+    transcripts = re.findall(r"^```text[ \t]*\n(.*?)^```[ \t]*$", content, re.M | re.S)
+    if any(re.search(r"^> ", block, re.M) for block in transcripts):
+        fail(f"{owner} contains a noncanonical Console prompt")
+    count = sum(len(re.findall(r"^" + re.escape(prompt.group(1)), block, re.M))
+                for block in transcripts)
+    if not count:
+        fail(f"{owner} lacks canonical Console transcript prompts")
+    prompt_counts[owner] = count
+print(f"DOCUMENTATION_PASS product_version={version} console_prompts={sum(prompt_counts.values())}")
 require(ui, "composes `rule tree <id>`", "UI_CONSOLE.md")
 if "composes `base tree" in ui:
     fail("UI manual promotes compatibility base tree to a new UI action")

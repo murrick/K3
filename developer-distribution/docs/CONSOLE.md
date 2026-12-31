@@ -2,7 +2,7 @@
 
 The Developer Distribution includes the standalone Java Console for local work with KANGER Core. It does not require KANGER Server, REST, UI, or a browser client. This guide describes the 3.8.0 development assembly, not a published 3.8.0 release. Use the version-local docs for Core 3.7.2. The separate Native CHECK Console in `experiments/dmz-native-check/README.md` is a source-tree experiment on JDK 21, not the bundled Console or Server Dialogue.
 
-In the paired transcripts, `>` marks input; the following lines are observed output from the local 3.8.0 Console. Long responses may be abbreviated explicitly. IDs and paths are session-specific.
+In the paired transcripts, `: ` is the actual Console prompt and marks input; the following lines are observed output from the local 3.8.0 Console. Long responses may be abbreviated explicitly. IDs and paths are session-specific.
 
 ## 1. Starting Console
 
@@ -58,7 +58,7 @@ Ordinary Console commands are parsed by the shared canonical `CommandParser`. Co
 At any time enter:
 
 ```text
-> help
+: help
 RULE:
   rule
       Show current primary rule context. The rule/rules family spellings are synonymous.
@@ -95,15 +95,15 @@ The displayed ordinary-command help is generated from the same `CommandRegistry`
 Enter KANGER source/query operations directly at the Console prompt. For example:
 
 ```text
-> !color(apple, Red);
+: !color(apple, Red);
 SUCCESS: New rule accepted
 	Solution 000:	!color(apple,Red); 2 B
 
-> !color(cucumber, Green);
+: !color(cucumber, Green);
 SUCCESS: New rule accepted
 	Solution 001:	!color(cucumber,Green); 5 B
 
-> ?color(apple, Red);
+: ?color(apple, Red);
 Result: TRUE
 Solutions (1):
 	Solution 000: !color(apple,Red); 0 B
@@ -274,20 +274,20 @@ For normal inspection also use `values`, `solutions`, `when`, `rule tree`, `rule
 Start the bundled Console, authenticate, then enter:
 
 ```text
-> !color(apple, Red);
+: !color(apple, Red);
 SUCCESS: New rule accepted
 	Solution 000:	!color(apple,Red); 2 B
 
-> !color(cucumber, Green);
+: !color(cucumber, Green);
 SUCCESS: New rule accepted
 	Solution 001:	!color(cucumber,Green); 5 B
 
-> ?color(apple, Red);
+: ?color(apple, Red);
 Result: TRUE
 Solutions (1):
 	Solution 000: !color(apple,Red); 0 B
 
-> status core
+: status core
 transaction.level=0
 transaction.compatibility=UNQUALIFIED
 transaction.quiescent=true
@@ -295,11 +295,11 @@ transaction.current.pending.children=0
 transaction.root.pending.children=0
 objects=unavailable
 
-> rule
+: rule
 Rule 001 B: !color(cucumber, Green);
 Rule 000 B: !color(apple, Red);
 
-> quit
+: quit
 KANGER III Session closed
 ```
 
@@ -308,21 +308,21 @@ This exercises local Core state without storage and without any Server/UI compon
 For persistence, inspect the current state first and then use the canonical storage family, for example:
 
 ```text
-> storage
+: storage
 No storages available
 Current storage: none
 
-> storage use tutorial
+: storage use tutorial
 Storages available:
 	tutorial  [current]
 Current storage: tutorial
 
-> storage
+: storage
 Storages available:
 	tutorial  [current]
 Current storage: tutorial
 
-> storage close
+: storage close
 Database tutorial closed
 ```
 
@@ -333,18 +333,18 @@ Storage names are logical names resolved in the user storage context. Use `stora
 Console source operations use the user's source directory. A typical discovery/load flow is:
 
 ```text
-> !sample(1);
+: !sample(1);
 SUCCESS: New rule accepted
 	Solution 000:	!sample(1.0); 2 B
 
-> put sample.kanger
+: put sample.kanger
 Source file sample.kanger.k saved.
 
-> get
+: get
 Source files available:
 	sample.kanger.k
 
-> get sample.kanger
+: get sample.kanger
 SUCCESS: No Collisions in Program
 File sample.kanger.k loaded
 ```

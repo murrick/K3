@@ -591,7 +591,7 @@ Never compare the numeric values as if they were one sequence.
 ### Inspect the current system without changing it
 
 ```text
-> status
+: status
 core.transaction.level=0
 core.transaction.compatibility=UNQUALIFIED
 storage.current=none
@@ -600,7 +600,7 @@ session.timezone=Europe/Amsterdam
 runtime.version=3.8.0
 runtime.java=21.0.13.1
 
-> status core transaction
+: status core transaction
 level=1
 compatibility=VALID
 quiescent=false
@@ -609,12 +609,12 @@ root.pending.children=1
 ```
 
 ```text
-> status core levels
+: status core levels
 current=0
 mind=0
 root.mind=0
 
-> status session
+: status session
 user=1
 mind=0
 timezone=Europe/Amsterdam
@@ -622,7 +622,7 @@ user.dir=<working-directory>/homes/extra/KANGER/1/
 database.dir=<working-directory>/homes/extra/KANGER/1/DB/
 sources.dir=<working-directory>/homes/extra/KANGER/1/SRC/
 
-> status runtime
+: status runtime
 version=3.8.0
 source.branch=unknown
 build.date=unavailable
@@ -649,7 +649,7 @@ Click the storage indicator to compose `storage`, inspect/edit the command if de
 Use the `tree` action in Base / Statements. The Browser composes `rule tree <id>`; execute it to retrieve canonical provenance. In the §20.1 Console fixture in COMMANDS.md the actual textual answer is:
 
 ```text
-> rule tree 2
+: rule tree 2
 Rule 2: !b(1.0); 6 GB
 Rule: !@x a(x)->b(x); 1 
 Cause: !a(1.0); 1 B

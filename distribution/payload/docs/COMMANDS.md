@@ -6,7 +6,7 @@ For installation, update, account provisioning, and host configuration, see `../
 
 The running command registry and parser are authoritative for accepted syntax. The built-in `help` command is generated from that same registry. Registered compatibility forms may be omitted from help.
 
-**Reading the examples.** Lines beginning with `>` are operator input; the lines below are captured standalone Console output (JDK 21, integrated 3.8.0 with the predicate inspection correction). Startup banners, duplicate input echoes and blank lines are omitted. An explicit abbreviation marker denotes omitted output; `<working-directory>` replaces the test root. Runtime IDs, paths, UUIDs, revisions and row order may differ in your own session. Blocks marked as grammar or output schemas are not runnable input. Use disposable storage for examples.
+**Reading the examples.** Lines beginning with `: ` use the actual Console prompt and are operator input; the lines below are captured standalone Console output (JDK 21, integrated 3.8.0 with the predicate inspection correction). Startup banners, duplicate input echoes and blank lines are omitted. An explicit abbreviation marker denotes omitted output; `<working-directory>` replaces the test root. Runtime IDs, paths, UUIDs, revisions and row order may differ in your own session. Blocks marked as grammar or output schemas are not runnable input. Use disposable storage for examples.
 
 ### Choose the correct console
 
@@ -43,17 +43,17 @@ Command families and their keywords share a minimum-unique-prefix namespace.
 The spellings `transaction start`, `trans sta` and `start` all identify the canonical transaction-start operation when the abbreviations are unambiguous. Here is a disposable session excerpt:
 
 ```text
-> trans sta
+: trans sta
 Transaction level 1 (1)
 
-> rollback
+: rollback
 SUCCESS: Transaction rolled back
 Transaction level 0 (0)
 
-> start
+: start
 Transaction level 1 (3)
 
-> rollback
+: rollback
 SUCCESS: Transaction rolled back
 Transaction level 0 (0)
 ```
@@ -118,11 +118,11 @@ Transaction rollback and storage reindex are not routed through this confirmatio
 Shows the current primary rule context. The following RULE examples share the fixture from §20.1; execute the fixture through its first query, before rolling back.
 
 ```text
-> rule
+: rule
 Rule 001: !@x a(x)->b(x);
 Rule 000 B: !a(1);
 
-> rules
+: rules
 Rule 001: !@x a(x)->b(x);
 Rule 000 B: !a(1);
 ```
@@ -134,7 +134,7 @@ Rule 000 B: !a(1);
 Shows one rule by runtime rule id.
 
 ```text
-> rule 2
+: rule 2
 Rule 002 GB: !b(1.0);
 ```
 
@@ -145,7 +145,7 @@ The id is an infrastructure/runtime id, not a line number in a source file.
 Shows the complete current rule collection.
 
 ```text
-> rule all
+: rule all
 Rule 002 GB: !b(1.0);
 Rule 001: !@x a(x)->b(x);
 Rule 000 B: !a(1);
@@ -156,7 +156,7 @@ Rule 000 B: !a(1);
 Shows the produced/derived rule collection for the current logical state.
 
 ```text
-> rule produced
+: rule produced
 Rule 002 GB: !b(1.0);
 ```
 
@@ -165,7 +165,7 @@ Rule 002 GB: !b(1.0);
 Lists visible assertions, including generated assertions, excluding compound declarations. `rules base` is equivalent. This is not just the primary rule list.
 
 ```text
-> rule base
+: rule base
 Rule 2: !b(1.0); 6 GB
 Rule 0: !a(1.0); 1 B
 ```
@@ -175,7 +175,7 @@ Rule 0: !a(1.0); 1 B
 Shows the compiled internal rule structure. Use `rule tree <id>` instead for the saved inference causes.
 
 ```text
-> rule structure 1
+: rule structure 1
 --- Rule 001: !@x a(x)->b(x);
 ?a(#1);
 !b(#1);
@@ -186,7 +186,7 @@ Shows the compiled internal rule structure. Use `rule tree <id>` instead for the
 Groups rules by published user transaction level, or restricts the projection to one level.
 
 ```text
-> rule level
+: rule level
 --- Rules for transaction level 1 (1)
 Rule 002 GB: !b(1.0);
 Rule 001: !@x a(x)->b(x);
@@ -194,7 +194,7 @@ Rule 000 B: !a(1);
  --- Rules for transaction level 0 (0)
 No rules selected
 
-> rule level 1
+: rule level 1
 --- Rules for transaction level 1 (1)
 Rule 002 GB: !b(1.0);
 Rule 001: !@x a(x)->b(x);
@@ -208,7 +208,7 @@ The level is a user transaction level `U0`, `U1`, ...; it is not a storage gener
 Shows provenance/proof structure for a rule.
 
 ```text
-> rule tree 2
+: rule tree 2
 Rule 2: !b(1.0); 6 GB
 Rule: !@x a(x)->b(x); 1 
 Cause: !a(1.0); 1 B
@@ -223,11 +223,11 @@ Reads the comment associated with one rule.
 Sets the rule comment text. This is a state-changing command.
 
 ```text
-> rule comment 0 demo
+: rule comment 0 demo
 Rule 000 comment:
 demo
 
-> rule comment 0
+: rule comment 0
 Rule 000 comment:
 demo
 ```
@@ -241,7 +241,7 @@ demo
 Lists the current function collection. In a workspace without registered functions:
 
 ```text
-> functions
+: functions
 No functions defined
 ```
 
@@ -268,11 +268,11 @@ Lists predicates known in the semantic context.
 Shows assertions for one selected predicate, by runtime ID or name. In the §20.1 fixture:
 
 ```text
-> predicates
+: predicates
 Predicate 001: b(1);
 Predicate 000: a(1);
 
-> predicate b
+: predicate b
 Predicate b(1) :
 	006 002: !b(1.0); 6 GB
 ```
@@ -300,19 +300,19 @@ Shows the current rowset using invocation-local multi-key ordering.
 Examples:
 
 ```text
-> !person(John,London,32);
+: !person(John,London,32);
 SUCCESS: New rule accepted
 	Solution 000:	!person(John,London,32.0); 2 B
 
-> !person(Mary,Paris,25);
+: !person(Mary,Paris,25);
 SUCCESS: New rule accepted
 	Solution 001:	!person(Mary,Paris,25.0); 5 B
 
-> !person(Tom,London,40);
+: !person(Tom,London,40);
 SUCCESS: New rule accepted
 	Solution 002:	!person(Tom,London,40.0); 8 B
 
-> ?$name $city $age person(name,city,age);
+: ?$name $city $age person(name,city,age);
 Result: TRUE
 Solutions (3):
 	Solution 000: !person(John,London,32.0); 0 BU
@@ -323,17 +323,17 @@ Values (3):
 	Row 002: age=25.0 city=Paris name=Mary
 	Row 003: age=40.0 city=London name=Tom
 
-> values
+: values
 000:	age=32.0	city=London	name=John
 001:	age=25.0	city=Paris	name=Mary
 002:	age=40.0	city=London	name=Tom
 
-> values order name
+: values order name
 000:	age=32.0	city=London	name=John
 001:	age=25.0	city=Paris	name=Mary
 002:	age=40.0	city=London	name=Tom
 
-> values order city asc, age desc
+: values order city asc, age desc
 000:	age=40.0	city=London	name=Tom
 001:	age=32.0	city=London	name=John
 002:	age=25.0	city=Paris	name=Mary
@@ -368,16 +368,16 @@ Shows the proof/provenance tree of one solution.
 `solution` without an id and `solution show ...` are intentionally rejected. In the ground-query fixture from §20.1:
 
 ```text
-> values
+: values
 No values found
 
-> solutions
+: solutions
 Solution 002: !b(1.0); 6 GB
 
-> solution 2
+: solution 2
 Solution 002: !b(1.0); 6 GB
 
-> solution tree 2
+: solution tree 2
 Solution 002: !b(1.0); 6 GB
 		Rule:  !@x a(x)->b(x); 1 
 		Cause: !a(1.0); 1 B
@@ -398,28 +398,28 @@ Shows the current hypotheses.
 Accepts one hypothesis using its **zero-based row index** in the current hypothesis rowset and applies the corresponding state-changing operation.
 
 ```text
-> !@x premise(x)->target(x);
+: !@x premise(x)->target(x);
 SUCCESS: New rule accepted
 	Solution 008:	!@x premise(x)->target(x); 16
 
-> ?target(item);
+: ?target(item);
 Result: WHO KNOWS? Hypothesis found
 Optimizing hypothesis list...
 Hypothesis list (1):
 	000:	!premise(item);
 
-> when
+: when
 Optimizing hypothesis list...
 Hypothesis list (1):
 	000:	!premise(item);
 
-> when accept 0
+: when accept 0
 Statement: !premise(item);
 	Solution 026:	!premise(item); 45 BU
 	Produced 027:	!target(item); 45 GB
 SUCCESS: New rule accepted
 
-> ?target(item);
+: ?target(item);
 Result: TRUE
 Solutions (1):
 	Solution 027: !target(item); 0 GB
@@ -442,11 +442,11 @@ Shows the current transaction level/status.
 Creates a child user transaction above the current level.
 
 ```text
-> transaction
+: transaction
 Transaction stack: U0 current, storage none
   U0  VALID         id=0  [current]
 
-> transaction start
+: transaction start
 Transaction level 1 (1)
 ```
 
@@ -455,7 +455,7 @@ A successful start changes the current level from `Un` to `U(n+1)`.
 ### `transaction commit [description]`
 
 ```text
-> transaction commit committed tutorial
+: transaction commit committed tutorial
 SUCCESS: Transaction committed
 Transaction level 0 (0)
 ```
@@ -467,7 +467,7 @@ At root `U0`, the canonical command acts as a qualified root checkpoint. With pe
 ### `transaction rollback`
 
 ```text
-> transaction rollback
+: transaction rollback
 SUCCESS: Transaction rolled back
 Transaction level 0 (0)
 ```
@@ -477,7 +477,7 @@ Discards the current explicit child transaction and returns to its parent. Rollb
 ### `transaction squash`
 
 ```text
-> transaction squash
+: transaction squash
 SUCCESS: Transaction history squashed
 Transaction level 1 (21)
 ```
@@ -505,11 +505,11 @@ Lists available server-side sources. This form is read-only.
 Loads the named source and compiles it into the current workspace using the canonical source/compile lifecycle.
 
 ```text
-> get
+: get
 Source files available:
 	sample.kanger.k
 
-> get sample.kanger
+: get sample.kanger
 SUCCESS: No Collisions in Program
 File sample.kanger.k loaded
 ```
@@ -521,11 +521,11 @@ This is state-changing because compilation can replace logical source state.
 Persists the current canonical source projection to the named server-side source.
 
 ```text
-> !sample(1);
+: !sample(1);
 SUCCESS: New rule accepted
 	Solution 000:	!sample(1.0); 2 B
 
-> put sample.kanger
+: put sample.kanger
 Source file sample.kanger.k saved.
 ```
 
@@ -554,11 +554,11 @@ Shows available storage and the current selection. Alias family spelling `use` w
 ### `storage use <name>`
 
 ```text
-> storage
+: storage
 No storages available
 Current storage: none
 
-> storage use natives
+: storage use natives
 Storages available:
 	natives  [current]
 Current storage: natives
@@ -571,7 +571,7 @@ A storage candidate that fails physical or semantic qualification is rejected an
 ### `storage close`
 
 ```text
-> storage close
+: storage close
 Database natives closed
 ```
 
@@ -580,13 +580,13 @@ Closes the current physical storage using the canonical rebase/settlement path. 
 ### `storage drop <name>`
 
 ```text
-> storage use olddb
+: storage use olddb
 Storages available:
 	natives
 	olddb  [current]
 Current storage: olddb
 
-> storage drop olddb
+: storage drop olddb
 Drop storage olddb? [y/N]? Database olddb dropped
 ```
 
@@ -595,7 +595,7 @@ In this example the disposable storage `olddb` was closed before dropping, and t
 ### `storage reindex <name>`
 
 ```text
-> storage reindex natives
+: storage reindex natives
 Processing dictionary...
 Processing domains...
 Processing functions...
@@ -652,35 +652,35 @@ Comment editing and transaction levels remain local `rule comment` and
 `rule level [n]` commands.
 
 ```text
-> ctx rules
+: ctx rules
 Context tutorialQ@2 [live X]
 Rule 000: !authority(1);
 
 Context tutorialA@2 [pinned]
 Rule 000: !left(2);
 
-> ctx rules all
+: ctx rules all
 Context tutorialQ@2 [live X]
 Rule 000: !authority(1);
 
 Context tutorialA@2 [pinned]
 Rule 000: !left(2);
 
-> ctx ask tutorialA rules all
+: ctx ask tutorialA rules all
 Context tutorialA@2 [pinned]
 Rule 000: !left(2);
 
-> ctx ask tutorialA rules tree 0
+: ctx ask tutorialA rules tree 0
 Context tutorialA@2 [pinned]
 Rule 000: !left(2);
 Primary cause: !left(2.0); 0 B
 
-> ctx ask tutorialA rules structure 0
+: ctx ask tutorialA rules structure 0
 Context tutorialA@2 [pinned]
 Rule 000: !left(2);
 !left(2.0); 0 B
 
-> ctx ask tutorialA rules comment 0
+: ctx ask tutorialA rules comment 0
 Context tutorialA@2 [pinned]
 Rule 000: !left(2);
 ```
@@ -726,7 +726,7 @@ to one jointly qualified native working layer. This allows a rule in one Context
 to use a fact from another member. In a separate disposable fixture, natives and facts have been published at revision 2 and tutorial is open:
 
 ```text
-> ctx connect natives trust own
+: ctx connect natives trust own
 Context connected: natives@2 [trust own]
 Context tutorial@0
 Connections: working changes [not saved; use ctx publish]
@@ -734,7 +734,7 @@ Direct connections:
   natives@2  QUALIFIED   EXACT_REVISION
     Trust commune: own
 
-> ctx connect facts trust own
+: ctx connect facts trust own
 Context connected: facts@2 [trust own]
 Context tutorial@0
 Connections: working changes [not saved; use ctx publish]
@@ -744,7 +744,7 @@ Direct connections:
   facts@2  QUALIFIED   EXACT_REVISION
     Trust commune: own
 
-> ctx rules all
+: ctx rules all
 Context tutorial@0 [live X]
 No rules selected
 
@@ -816,7 +816,7 @@ connections are autonomous external sources for ordinary Console queries. Inspec
 connecting them:
 
 ```text
-> ctx version tutorialQ
+: ctx version tutorialQ
 Context tutorialQ
 UUID: d8c3dbf8-fdc3-41c0-a6aa-a1eb418f7d12
 Current: 2
@@ -825,7 +825,7 @@ Revision   Description
 2          tutorial Q [CURRENT]
 1          Committed transaction
 
-> ctx version tutorialA
+: ctx version tutorialA
 Context tutorialA
 UUID: 88cfa857-2f42-499e-9196-8899b5591ca8
 Current: 2
@@ -834,7 +834,7 @@ Revision   Description
 2          tutorial A [CURRENT]
 1          Committed transaction
 
-> ctx version tutorialB
+: ctx version tutorialB
 Context tutorialB
 UUID: 6b03d837-afe2-44c8-ba2a-3c61656dfca5
 Current: 2
@@ -979,13 +979,13 @@ connections or revisions. Repeating the same selection reuses the cached result.
 Read the pre-DMZ ordinary-query opinion collection when available. They are **not** readers for the saved explicit ordered DMZ result. In the qualified ordered-DMZ session, attempting them after an explicit DMZ query gives:
 
 ```text
-> ctx values tutorialA
+: ctx values tutorialA
 Command syntax error: Run a query in the current Context before collecting opinions
 
-> ctx solves tutorialA
+: ctx solves tutorialA
 Command syntax error: Run a query in the current Context before collecting opinions
 
-> ctx when tutorialA
+: ctx when tutorialA
 Command syntax error: Run a query in the current Context before collecting opinions
 ```
 
@@ -1010,10 +1010,10 @@ connect, or recursive traversal of the target Context's own connections.
 Examples:
 
 ```text
-> ctx tutorialQ ?authority(1);
+: ctx tutorialQ ?authority(1);
 Result: TRUE
 
-> ctx tutorialA ?left(2);
+: ctx tutorialA ?left(2);
 Result: TRUE
 ```
 
@@ -1068,7 +1068,7 @@ Unique prefixes are accepted by the parser, but complete spelling is recommended
 The root form is intentionally compact:
 
 ```text
-> status
+: status
 core.transaction.level=0
 core.transaction.compatibility=UNQUALIFIED
 storage.current=none
@@ -1081,7 +1081,7 @@ runtime.java=21.0.13.1
 ### 12.3 `status core`
 
 ```text
-> status core
+: status core
 transaction.level=0
 transaction.compatibility=UNQUALIFIED
 transaction.quiescent=true
@@ -1106,7 +1106,7 @@ Fields:
 Focused transaction projection:
 
 ```text
-> status core transaction
+: status core transaction
 level=1
 compatibility=VALID
 quiescent=false
@@ -1117,7 +1117,7 @@ root.pending.children=1
 ### 12.5 `status core levels`
 
 ```text
-> status core levels
+: status core levels
 current=0
 mind=0
 root.mind=0
@@ -1130,7 +1130,7 @@ root.mind=0
 STATUS schema v1 returns:
 
 ```text
-> status core objects
+: status core objects
 count=unavailable
 ```
 
@@ -1161,7 +1161,7 @@ The legacy DUMB schema opens ten persistent schema bases: dictionary/terms, doma
 Current default DUMB2 example (open storage; unavailable is not zero):
 
 ```text
-> status storage
+: status storage
 current=natives
 state=open
 backend=DUMB 2.0 data model
@@ -1182,7 +1182,7 @@ When storage is closed, storage-specific metrics may legitimately be `unavailabl
 ### 12.8 `status session`
 
 ```text
-> status session
+: status session
 user=1
 mind=0
 timezone=Europe/Amsterdam
@@ -1202,7 +1202,7 @@ with default subdirectories `DB/` and `SRC/` unless overridden by the per-user c
 ### 12.9 `status runtime`
 
 ```text
-> status runtime
+: status runtime
 version=3.8.0
 source.branch=unknown
 build.date=unavailable
@@ -1241,7 +1241,7 @@ The Browser TECH panel formats some of these raw values for readability (KiB/MiB
 ### `options [help|debug|values|log|timezone|optimize [<optimization>]] [<value>]`
 
 ```text
-> options
+: options
 debug: yes
 values: yes
 log: no
@@ -1256,16 +1256,16 @@ optimize: yes
   compactFindSnapshots: yes
   preserveTValueIndex: yes
 
-> options debug no
+: options debug no
 debug: no
 
-> options values yes
+: options values yes
 values: yes
 
-> options log no
+: options log no
 log: no
 
-> options optimize no
+: options optimize no
 optimize: no
   versionedSolveSync: no
   residentBaseComparison: no
@@ -1276,7 +1276,7 @@ optimize: no
   compactFindSnapshots: no
   preserveTValueIndex: no
 
-> options optimize yes
+: options optimize yes
 optimize: yes
   versionedSolveSync: yes
   residentBaseComparison: yes
@@ -1287,7 +1287,7 @@ optimize: yes
   compactFindSnapshots: yes
   preserveTValueIndex: yes
 
-> options optimize singleTValueLookup no
+: options optimize singleTValueLookup no
 optimize singleTValueLookup: no
 ```
 
@@ -1318,10 +1318,10 @@ defaults until overridden. Verification and profiling properties are unaffected.
 ### `options timezone [<zoneId>]`
 
 ```text
-> options timezone
+: options timezone
 Session timezone: Europe/Amsterdam
 
-> options timezone Europe/Moscow
+: options timezone Europe/Moscow
 Session timezone: Europe/Moscow
 ```
 
@@ -1335,7 +1335,7 @@ accepted for compatibility and formats canonically as `options timezone`.
 ## 14. `erase`
 
 ```text
-> erase
+: erase
 Erase workspace? [y/N]?
 ```
 
@@ -1348,7 +1348,7 @@ The captured example answers `n` to the confirmation, leaving the workspace unch
 ## 15. `help`
 
 ```text
-> help
+: help
 RULE:
   rule
       Show current primary rule context. The rule/rules family spellings are synonymous.
@@ -1393,7 +1393,7 @@ The built-in help is syntax-oriented; this manual supplies the longer lifecycle 
 ## 16. `quit`
 
 ```text
-> quit
+: quit
 KANGER III Session closed
 ```
 
@@ -1474,19 +1474,19 @@ The four forms list all opinions, list those supported by one source, show all
 inference variants for that source, or show its selected opinion variant:
 
 ```text
-> ctx opinions
+: ctx opinions
 Opinion 1: TRUE from tutorialA
   Cause: left(2)
 Opinion 2: FALSE from tutorialB
   Cause: ~left(2)
 Use "ctx opinions <locator> tree [<N>]" for inference tree.
 
-> ctx opinions tutorialA tree
+: ctx opinions tutorialA tree
 Opinion 1: TRUE; query ?left(2);
 Inference 1:
   left(2) from tutorialA@2 [88cfa857-2f42-499e-9196-8899b5591ca8@2:0]
 
-> ctx opinions tutorialA tree 1
+: ctx opinions tutorialA tree 1
 Opinion 1: TRUE; query ?left(2);
 Inference 1:
   left(2) from tutorialA@2 [88cfa857-2f42-499e-9196-8899b5591ca8@2:0]
@@ -1516,7 +1516,7 @@ Use a new local single-user session and new disposable storage names, not an exi
 ### 20.1 Core and transaction inspection
 
 ```text
-> status
+: status
 core.transaction.level=0
 core.transaction.compatibility=UNQUALIFIED
 storage.current=none
@@ -1525,50 +1525,50 @@ session.timezone=Europe/Amsterdam
 runtime.version=3.8.0
 runtime.java=21.0.13.1
 
-> transaction start
+: transaction start
 Transaction level 1 (1)
 
-> !a(1);
+: !a(1);
 SUCCESS: New rule accepted
 	Solution 000:	!a(1.0); 3 B
 
-> !@x a(x)->b(x);
+: !@x a(x)->b(x);
 SUCCESS: New rule accepted
 	Solution 001:	!@x a(x)->b(x); 6 
 	Produced 002:	!b(1.0); 6 GB
 
-> ?b(1);
+: ?b(1);
 Result: TRUE
 Solutions (1):
 	Solution 002: !b(1.0); 6 GB
 
-> rule all
+: rule all
 Rule 002 GB: !b(1.0);
 Rule 001: !@x a(x)->b(x);
 Rule 000 B: !a(1);
 
-> rule base
+: rule base
 Rule 2: !b(1.0); 6 GB
 Rule 0: !a(1.0); 1 B
 
-> values
+: values
 No values found
 
-> solutions
+: solutions
 Solution 002: !b(1.0); 6 GB
 
-> status core transaction
+: status core transaction
 level=1
 compatibility=VALID
 quiescent=false
 current.pending.children=0
 root.pending.children=1
 
-> transaction rollback
+: transaction rollback
 SUCCESS: Transaction rolled back
 Transaction level 0 (0)
 
-> ?b(1);
+: ?b(1);
 Result: WHO KNOWS? No Hypothesis.
 No hypothesis found
 ```
@@ -1580,22 +1580,22 @@ The first query is TRUE; after rollback, in a previously empty workspace, it is 
 Create separate, unused logical names in a disposable local workspace. Use `ctx version` after publication; record actual revision IDs.
 
 ```text
-> storage use tutorialA
+: storage use tutorialA
 Storages available:
 	tutorialA  [current]
 Current storage: tutorialA
 
-> !left(2);
+: !left(2);
 SUCCESS: New rule accepted
 	Solution 000:	!left(2.0); 3 B
 
-> ctx publish tutorial A
+: ctx publish tutorial A
 Context published: tutorialA@2: tutorial A
 Context tutorialA@2
 Connections: saved
 Direct connections: none
 
-> ctx version
+: ctx version
 Context tutorialA
 UUID: 88cfa857-2f42-499e-9196-8899b5591ca8
 Current: 2
@@ -1604,26 +1604,26 @@ Revision   Description
 2          tutorial A [CURRENT]
 1          Committed transaction
 
-> storage close
+: storage close
 Database tutorialA closed
 
-> storage use tutorialB
+: storage use tutorialB
 Storages available:
 	tutorialA
 	tutorialB  [current]
 Current storage: tutorialB
 
-> !~left(2);
+: !~left(2);
 SUCCESS: New rule accepted
 	Solution 000:	?left(2.0); 10 B
 
-> ctx publish tutorial B
+: ctx publish tutorial B
 Context published: tutorialB@2: tutorial B
 Context tutorialB@2
 Connections: saved
 Direct connections: none
 
-> ctx version
+: ctx version
 Context tutorialB
 UUID: 6b03d837-afe2-44c8-ba2a-3c61656dfca5
 Current: 2
@@ -1632,27 +1632,27 @@ Revision   Description
 2          tutorial B [CURRENT]
 1          Committed transaction
 
-> storage close
+: storage close
 Database tutorialB closed
 
-> storage use tutorialQ
+: storage use tutorialQ
 Storages available:
 	tutorialA
 	tutorialB
 	tutorialQ  [current]
 Current storage: tutorialQ
 
-> !authority(1);
+: !authority(1);
 SUCCESS: New rule accepted
 	Solution 000:	!authority(1.0); 17 B
 
-> ctx publish tutorial Q
+: ctx publish tutorial Q
 Context published: tutorialQ@2: tutorial Q
 Context tutorialQ@2
 Connections: saved
 Direct connections: none
 
-> ctx version
+: ctx version
 Context tutorialQ
 UUID: d8c3dbf8-fdc3-41c0-a6aa-a1eb418f7d12
 Current: 2
@@ -1661,33 +1661,33 @@ Revision   Description
 2          tutorial Q [CURRENT]
 1          Committed transaction
 
-> ctx connect tutorialA
+: ctx connect tutorialA
 Context connected: tutorialA@2
 Context tutorialQ@2
 Connections: working changes [not saved; use ctx publish]
 Direct connections:
   tutorialA@2  QUALIFIED   EXACT_REVISION
 
-> ctx
+: ctx
 Context tutorialQ@2
 Connections: working changes [not saved; use ctx publish]
 Direct connections:
   tutorialA@2  QUALIFIED   EXACT_REVISION
 
-> ctx ask tutorialA ?left(2);
+: ctx ask tutorialA ?left(2);
 Result: TRUE
 
-> ctx ask tutorialA rules all
+: ctx ask tutorialA rules all
 Context tutorialA@2 [pinned]
 Rule 000: !left(2);
 
-> ctx disconnect tutorialA
+: ctx disconnect tutorialA
 Context disconnected: tutorialA
 Context tutorialQ@2
 Connections: saved
 Direct connections: none
 
-> ctx
+: ctx
 Context tutorialQ@2
 Connections: saved
 Direct connections: none
@@ -1696,21 +1696,21 @@ Direct connections: none
 The private connection targets the published exact revision. Connecting/disconnecting changes the working topology, not the previously published revision; publish explicitly to persist it. The isolated query reads the exact selected view. The following ordered DMZ diagnostic does not require either source to be connected. The recorded session used revision 2 for each Context. Substitute your actual revision numbers printed by `ctx version tutorialQ`, `ctx version tutorialA`, and `ctx version tutorialB`:
 
 ```text
-> dmz tutorialQ@2 "?left(2);" from=tutorialA@2 from=tutorialB@2
+: dmz tutorialQ@2 "?left(2);" from=tutorialA@2 from=tutorialB@2
 Opinion 1: TRUE from tutorialA
   Cause: left(2)
 Opinion 2: FALSE from tutorialB
   Cause: ~left(2)
 Use "ctx opinions <locator> tree [<N>]" for inference tree.
 
-> ctx opinions
+: ctx opinions
 Opinion 1: TRUE from tutorialA
   Cause: left(2)
 Opinion 2: FALSE from tutorialB
   Cause: ~left(2)
 Use "ctx opinions <locator> tree [<N>]" for inference tree.
 
-> ctx dmz explain
+: ctx dmz explain
 DMZ policy: FIXED_UNITS_THEN_ORDERED_GROUNDS_CONTEXT_UUID_RULE_ID
 Q: tutorialQ d8c3dbf8-fdc3-41c0-a6aa-a1eb418f7d12@2
 Query: ?left(2);
@@ -1725,7 +1725,7 @@ DMZ traversal: COMPLETE under the displayed ordered policy
 Visits: 4/1000, visit limit=false
 [... output abbreviated ...]
 
-> ctx opinions tutorialA tree
+: ctx opinions tutorialA tree
 Opinion 1: TRUE; query ?left(2);
 Inference 1:
   left(2) from tutorialA@2 [88cfa857-2f42-499e-9196-8899b5591ca8@2:0]
